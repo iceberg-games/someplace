@@ -1,5 +1,7 @@
 "use client";
 
+import { Avatar } from "@/components/Avatar";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatCount, formatDuration } from "@/lib/categories";
@@ -126,11 +128,7 @@ export function PostCard({
     <article className="card stack">
       <div className="row" style={{ justifyContent: "space-between" }}>
         <Link className="row" href={`/u/${post.author.username}`}>
-          {post.author.avatarId ? (
-            <img className="avatar" src={`/api/media/${post.author.avatarId}`} alt="" />
-          ) : (
-            <div className="avatar" />
-          )}
+          <Avatar username={post.author.username} src={post.author.avatarId ? "/api/media/" + post.author.avatarId : null} />
           <div>
             <strong>{post.author.displayName}</strong>{" "}
             {isPinned ? <span className="badge">📌 Pinned</span> : null}

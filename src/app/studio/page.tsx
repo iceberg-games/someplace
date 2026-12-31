@@ -1,5 +1,8 @@
 "use client";
 
+import { Avatar, refreshAvatars } from "@/components/Avatar";
+import { GifPicker, type GifChoice } from "@/components/GifPicker";
+
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -31,7 +34,13 @@ import {
   type UiDensity,
 } from "@/lib/theme";
 
+type AnimationPerk = { unlocked: boolean; followers: number; required: number; reason: string };
+
 type StudioProfile = {
+  avatarId: string | null;
+  bannerId: string | null;
+  isOwner?: boolean;
+  isTester?: boolean;
   username: string;
   displayName: string;
   bio: string;
@@ -88,6 +97,27 @@ function StudioInner() {
   const [shareName, setShareName] = useState("");
   const [shareDesc, setShareDesc] = useState("");
   const [message, setMessage] = useState("");
+  const [perk, setPerk] = useState<AnimationPerk | null>(null);
+  const [pickedGifs, setPickedGifs] = useState<{ avatar?: GifChoice; banner?: GifChoice }>({});
+  const [picker, setPicker] = useState<"avatar" | "banner" | null>(null);
+  const [localImages, setLocalImages] = useState<{ avatar?: string; banner?: string }>({});
+
+  useEffect(() => {
+    const refresh = () => api("/api/profile/perks").then(setPerk).catch(() => {});
+    refresh();
+    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      for (const url of Object.values(localImages)) if (url) URL.revokeObjectURL(url);
+    };
+  }, [localImages]);
 
   useEffect(() => {
     api("/api/me")
@@ -116,7 +146,8 @@ function StudioInner() {
           const decoded = decodeThemeCode(fromUrl);
           if (decoded) {
             setTheme(decoded.theme);
-            setCustom(decoded.customization);
+            const imported = decoded.customization;
+            setCustom(imported.avatarFrame === "owner" && !(p.isOwner && p.username.toLowerCase() === "spof") ? { ...imported, avatarFrame: "none" } : imported);
             setMessage(`Loaded shared theme "${decoded.theme.name}"! Click Save Profile to keep it.`);
           }
         }
@@ -146,7 +177,16 @@ function StudioInner() {
 
   if (!profile) return <Shell><p className="muted">Loading Style Studio...</p></Shell>;
 
-  const exportedCode = encodeThemeCode(theme, custom);
+  const canUseOwnerFrame = Boolean(profile.isOwner && profile.username.toLowerCase() === "spof");
+  const safeShared = (c: ProfileCustomization): ProfileCustomization =>
+    c.avatarFrame === "owner" && !canUseOwnerFrame ? { ...c, avatarFrame: "none" } : c;
+  const exportedCode = encodeThemeCode(theme, custom.avatarFrame === "owner" ? { ...custom, avatarFrame: "none" } : custom);
+
+  async function chooseImage(slot: "avatar" | "banner", file: File | undefined) {
+    if (!file) return;
+    setLocalImages((prev) => ({ ...prev, [slot]: URL.createObjectURL(file) }));
+    setPickedGifs((prev) => ({ ...prev, [slot]: undefined }));
+  }
 
   return (
     <Shell>
@@ -155,6 +195,13 @@ function StudioInner() {
         onSubmit={async (event) => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
+          for (const slot of ["avatar", "banner"] as const) {
+            const gif = pickedGifs[slot];
+            if (gif) {
+              form.delete(slot);
+              form.set(slot + "GifUrl", gif.url);
+            }
+          }
           form.set("theme", JSON.stringify(theme));
           form.set("customization", JSON.stringify(custom));
           form.set("widgets", JSON.stringify(widgets));
@@ -174,6 +221,8 @@ function StudioInner() {
           form.set("topFriends", JSON.stringify(friends));
           try {
             await api("/api/profile", { method: "POST", body: form });
+            refreshAvatars();
+            api("/api/me").then((d) => { if (d.profile) setProfile(d.profile as StudioProfile); }).catch(() => {});
             setMessage("Saved! Visit your channel to see everything live.");
           } catch (err) {
             setMessage(err instanceof Error ? err.message : "Something went wrong");
@@ -192,8 +241,7 @@ function StudioInner() {
           <button type="button" className={`chip${tab === "gallery" ? " active" : ""}`} onClick={() => setTab("gallery")}>🌐 Share & Theme Gallery</button>
         </div>
 
-        {tab === "theme" ? (
-          <div className="card stack">
+          <div className="card stack" hidden={tab !== "theme"}>
             <h3>Theme Presets</h3>
             <div className="row">
               {CURATED_STYLES.map((style) => (
@@ -327,10 +375,8 @@ function StudioInner() {
               Apply my theme across the whole app
             </label>
           </div>
-        ) : null}
 
-        {tab === "effects" ? (
-          <div className="card stack">
+          <div className="card stack" hidden={tab !== "effects"}>
             <h3>Animated Avatar Frame & Name Effect</h3>
             <div className="row">
               <label style={{ flex: 1 }}>
@@ -344,6 +390,7 @@ function StudioInner() {
                   <option value="cyber">Cyber Glow</option>
                   <option value="holo">Hologram</option>
                   <option value="fire">Fire Aura</option>
+                  {canUseOwnerFrame ? <option value="owner">👑 Owner Exclusive</option> : null}
                 </select>
               </label>
               <label style={{ flex: 1 }}>
@@ -361,9 +408,14 @@ function StudioInner() {
             </div>
 
             <div className="row" style={{ alignItems: "center", padding: 10, borderRadius: 12, background: "var(--bg)" }}>
-              <div className={`avatar-wrap frame-${custom.avatarFrame}`}>
-                <div className="avatar-lg" style={{ display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28 }}>✨</div>
-              </div>
+              <Avatar
+                key="studio-preview"
+                large
+                preview
+                username={profile.username}
+                frame={custom.avatarFrame}
+                src={pickedGifs.avatar?.url ?? localImages.avatar ?? (profile.avatarId ? "/api/media/" + profile.avatarId : null)}
+              />
               <div>
                 <div className={custom.nameEffect !== "none" ? `name-${custom.nameEffect}` : ""} style={{ fontSize: 22, fontWeight: 700 }}>
                   {profile.displayName}
@@ -473,10 +525,8 @@ function StudioInner() {
               })}
             </div>
           </div>
-        ) : null}
 
-        {tab === "channel" ? (
-          <div className="stack">
+          <div className="stack" hidden={tab !== "channel"}>
             <div className="card stack">
               <h3>Channel Identity & Media</h3>
               <label>Display name <input name="displayName" defaultValue={profile.displayName} maxLength={40} /></label>
@@ -490,8 +540,56 @@ function StudioInner() {
                   <button className="btn sm" type="button" onClick={() => setChannelAccent("")}>Reset accent</button>
                 ) : null}
               </div>
-              <label>Avatar image <input type="file" name="avatar" accept="image/*" /></label>
-              <label>Channel banner (image or video) <input type="file" name="banner" accept="image/*,video/*" /></label>
+              <label>Avatar image <input type="file" name="avatar" accept="image/*" onChange={(e) => void chooseImage("avatar", e.target.files?.[0])} /></label>
+              <label>Channel banner (image or video) <input type="file" name="banner" accept="image/*,video/*" onChange={(e) => void chooseImage("banner", e.target.files?.[0])} /></label>
+
+              <div className="animated-perk stack">
+                <h3 style={{ margin: 0 }}>{perk?.unlocked ? "✨ Animated profiles unlocked" : "🔒 Animated profiles"}</h3>
+                {perk ? (
+                  perk.unlocked ? (
+                    <p style={{ margin: 0 }}>
+                      {perk.reason === "owner" ? "Included for the owner." : perk.reason === "tester" ? "Included with your tester role." : "Unlocked with 100+ followers."}{" "}
+                      Choose a GIF or upload your own animated avatar or banner (up to 8 MB).
+                    </p>
+                  ) : (
+                    <>
+                      <p style={{ margin: 0 }}>Animated profiles unlock at 100 followers. Progress: <strong>{Math.min(perk.followers, perk.required)}/{perk.required} followers</strong></p>
+                      <div className="perk-progress" role="progressbar" aria-label="Animated profile progress" aria-valuemin={0} aria-valuemax={perk.required} aria-valuenow={Math.min(perk.followers, perk.required)}>
+                        <span style={{ width: Math.min(100, perk.followers / perk.required * 100) + "%" }} />
+                      </div>
+                    </>
+                  )
+                ) : <p className="muted">Checking animated profile access...</p>}
+                <div className="row">
+                  {(["avatar", "banner"] as const).map((slot) => (
+                    <button key={slot} type="button" className="btn sm" disabled={!perk?.unlocked}
+                      onClick={() => setPicker(picker === slot ? null : slot)}>
+                      {perk?.unlocked ? "Choose GIF for " + slot : "🔒 GIF " + slot}
+                    </button>
+                  ))}
+                </div>
+                {(["avatar", "banner"] as const).map((slot) => {
+                  const gif = pickedGifs[slot];
+                  return gif ? (
+                    <div key={slot} className="row">
+                      {slot === "avatar" ? (
+                        <Avatar large preview username={profile.username} frame={custom.avatarFrame} src={gif.url} />
+                      ) : <img src={gif.url} alt="Selected banner GIF" style={{ width: 160, height: 70, objectFit: "cover", borderRadius: 10 }} />}
+                      <span>GIF selected for {slot}. Click Save Profile to apply.</span>
+                      <button type="button" className="btn sm" onClick={() => setPickedGifs((prev) => ({ ...prev, [slot]: undefined }))}>Remove selection</button>
+                    </div>
+                  ) : null;
+                })}
+                {picker && perk?.unlocked ? (
+                  <GifPicker
+                    key={picker}
+                    onPick={(gif) => {
+                      setPickedGifs((prev) => ({ ...prev, [picker]: gif }));
+                      setPicker(null);
+                    }}
+                  />
+                ) : null}
+              </div>
               <label>Channel trailer video <input type="file" name="trailer" accept="video/*" /></label>
               <label className="row"><input type="checkbox" name="clearTrailer" value="true" /> Remove channel trailer</label>
               <label>Profile background image <input type="file" name="backgroundImage" accept="image/*" /></label>
@@ -629,10 +727,8 @@ function StudioInner() {
               ))}
             </div>
           </div>
-        ) : null}
 
-        {tab === "gallery" ? (
-          <div className="stack">
+          <div className="stack" hidden={tab !== "gallery"}>
             <div className="card stack">
               <h3>Export & Import Theme Code</h3>
               <textarea readOnly value={exportedCode} style={{ minHeight: 72, fontSize: 12 }} />
@@ -676,7 +772,7 @@ function StudioInner() {
                       return;
                     }
                     setTheme(decoded.theme);
-                    setCustom(decoded.customization);
+                    setCustom(safeShared(decoded.customization));
                     setImportCode("");
                     setMessage(`Imported "${decoded.theme.name}"! Click Save Profile below to keep it.`);
                   }}
@@ -738,7 +834,7 @@ function StudioInner() {
                       type="button"
                       onClick={() => {
                         setTheme(g.theme);
-                        setCustom(g.customization);
+                        setCustom(safeShared(g.customization));
                         setMessage(`Previewing "${g.name}"! Click Save Profile or Apply to keep it.`);
                       }}
                     >
@@ -765,7 +861,6 @@ function StudioInner() {
               ))}
             </div>
           </div>
-        ) : null}
 
         {message ? <p className="notice">{message}</p> : null}
         <button className="btn primary" type="submit">Save Profile & Customization</button>

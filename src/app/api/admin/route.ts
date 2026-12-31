@@ -1,3 +1,4 @@
+import { POST as profileAction } from "./profile-actions/route";
 import { currentUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { assertSameOrigin, bad, json } from "@/lib/http";
@@ -6,7 +7,7 @@ import { BLOCK_VIOLATION } from "@/lib/limits";
 
 export async function GET() {
   const user = await currentUser();
-  if (!user?.isAdmin) return bad("Admins only.", 403);
+  if (!user?.isAdmin && !user?.isOwner) return bad("Admins only.", 403);
   const [items, reports, posts, comments, messages, decorations, users, bannedIps] = await Promise.all([
     sql(
       `select m.id, m.kind, m.reason, m.check_one, m.check_two, m.status, m.created_at, m.post_id, u.username
@@ -46,7 +47,7 @@ export async function GET() {
        order by d.created_at desc limit 40`,
     ),
     sql(
-      `select id, username, display_name, google_email, is_admin, is_owner, is_banned, ban_reason, is_sample, created_at
+      `select id, username, display_name, google_email, is_admin, is_owner, is_tester, is_banned, ban_reason, is_sample, created_at
        from users
        order by created_at desc limit 80`,
     ),
@@ -56,7 +57,9 @@ export async function GET() {
        order by b.created_at desc limit 60`,
     ),
   ]);
+  const moderationLog = await sql("select * from moderation_log order by created_at desc limit 60");
   return json({
+    moderationLog,
     ipBanEnabled: isIpBanEnabled(),
     isOwner: user.isOwner,
     items,
@@ -78,6 +81,8 @@ export async function POST(request: Request) {
     action?: string;
     id?: string;
     claim?: string;
+    confirm?: boolean;
+    notify?: boolean;
     reason?: string;
     username?: string;
   } | null;
@@ -90,7 +95,7 @@ export async function POST(request: Request) {
     return json({ ok: true });
   }
 
-  if (!user?.isAdmin) return bad("Admins only.", 403);
+  if (!user?.isAdmin && !user?.isOwner) return bad("Admins only.", 403);
   const id = body?.id ?? "";
 
   if (body?.action === "approve") {
@@ -126,22 +131,12 @@ export async function POST(request: Request) {
     await sql("delete from profile_decorations where id = $1", [id]);
     return json({ ok: true });
   }
-  if (body?.action === "clear-profile") {
-    let targetId = id;
-    if (!targetId && body?.username) {
-      const u = await sql<{ id: string }>("select id from users where username = $1", [body.username.toLowerCase()]);
-      targetId = u[0]?.id ?? "";
-    }
-    if (!targetId) return bad("User not found.", 404);
-    await sql("update users set bio = '' where id = $1", [targetId]);
-    await sql(
-      `update profiles set avatar_media_id = null, banner_media_id = null, song_media_id = null,
-          background_media_id = null, ticker_text = '', badges = '[]'::jsonb
-       where user_id = $1`,
-      [targetId],
-    );
-    await sql("delete from profile_decorations where target_user_id = $1", [targetId]);
-    return json({ ok: true });
+  if (body?.action === "clear-profile" || body?.action === "reset-profile") {
+    return profileAction(new Request(request.url, {
+      method: "POST",
+      headers: request.headers,
+      body: JSON.stringify({ ...body, action: "reset-profile" }),
+    }));
   }
   if (body?.action === "ban-user") {
     let targetId = id;

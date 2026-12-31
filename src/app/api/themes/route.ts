@@ -1,3 +1,4 @@
+import { isOwnerFrameAccount } from "@/lib/perks";
 import { currentUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { assertSameOrigin, bad, json } from "@/lib/http";
@@ -59,6 +60,9 @@ export async function POST(request: Request) {
     if (!rows[0]) return bad("Theme not found.", 404);
     const theme = sanitizeTheme(rows[0].theme_json);
     const customization = sanitizeCustomization(rows[0].customization_json);
+    if (customization.avatarFrame === "owner" && !(user.isOwner && isOwnerFrameAccount(user.username))) {
+      customization.avatarFrame = "none";
+    }
     await sql(
       "update profiles set theme = $2::jsonb, customization = $3::jsonb where user_id = $1",
       [user.id, JSON.stringify(theme), JSON.stringify(customization)],

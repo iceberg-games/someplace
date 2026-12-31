@@ -1,5 +1,7 @@
 "use client";
 
+import { Avatar } from "@/components/Avatar";
+
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { GifPicker, type GifChoice } from "@/components/GifPicker";
@@ -134,8 +136,9 @@ export default function ChatPage() {
                   style={{ justifyContent: "space-between", width: "100%" }}
                   onClick={() => setActive(c.username)}
                 >
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {c.displayName}
+                  <span className="row" style={{ gap: 8, minWidth: 0, flexWrap: "nowrap" }}>
+                    <Avatar username={c.username} src={c.avatarId ? "/api/media/" + c.avatarId : null} size={36} />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.displayName}</span>
                   </span>
                   {c.unreadCount > 0 ? <span className="pill-count">{c.unreadCount}</span> : null}
                 </button>
@@ -147,7 +150,7 @@ export default function ChatPage() {
                 <>
                   <div className="row" style={{ justifyContent: "space-between" }}>
                     <Link href={`/u/${active}`}>
-                      <strong>{friendName || `@${active}`}</strong> <span className="muted">@{active}</span>
+                      <span style={{ marginRight: 8 }}><Avatar username={active} size={40} /></span><strong>{friendName || `@${active}`}</strong> <span className="muted">@{active}</span>
                     </Link>
                   </div>
 
@@ -155,6 +158,7 @@ export default function ChatPage() {
                     {messages.length === 0 ? <p className="muted">Say hi to @{active}!</p> : null}
                     {messages.map((m) => (
                       <div key={m.id} className={`msg-bubble${m.mine ? " mine" : ""}`}>
+                        <div style={{ marginBottom: 6 }}><Avatar username={m.senderUsername} size={36} /></div>
                         {m.body ? <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{m.body}</p> : null}
                         {m.gifUrl ? (
                           <img src={m.gifUrl} alt="GIF" style={{ maxWidth: 220, borderRadius: 10, marginTop: 4 }} />

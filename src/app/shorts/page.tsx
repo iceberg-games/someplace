@@ -1,5 +1,8 @@
 "use client";
 
+
+import { Avatar } from "@/components/Avatar";
+
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { type Post } from "@/components/PostCard";
@@ -107,6 +110,7 @@ export default function ShortsPage() {
                   />
                   <div className="short-overlay stack" style={{ gap: 6 }}>
                     <div className="row" style={{ gap: 8 }}>
+                      <Avatar username={post.author.username} src={post.author.avatarId ? "/api/media/" + post.author.avatarId : null} size={40} />
                       <Link href={`/u/${post.author.username}`} style={{ fontWeight: 700 }}>
                         @{post.author.username}
                       </Link>

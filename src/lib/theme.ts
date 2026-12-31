@@ -19,7 +19,7 @@ export type CardStyle = "solid" | "glass" | "outline" | "elevated";
 export type BgPattern = "none" | "dots" | "grid" | "stripes" | "stars" | "animated-gradient";
 export type CursorEffect = "none" | "sparkles" | "stars" | "hearts" | "pixels";
 export type TickerEffect = "scroll" | "bounce" | "glow" | "wave";
-export type AvatarFrame = "none" | "neon" | "rainbow" | "pixel" | "gold" | "cyber" | "holo" | "fire";
+export type AvatarFrame = "none" | "neon" | "rainbow" | "pixel" | "gold" | "cyber" | "holo" | "fire" | "owner";
 export type NameEffect = "none" | "gradient" | "rainbow" | "sparkle" | "neon" | "glitch" | "fire";
 export type ButtonStyle = "pill" | "rounded" | "sharp" | "retro" | "neon";
 export type ColorMode = "dark" | "light" | "auto";
@@ -396,7 +396,7 @@ export function sanitizeCustomization(input: Partial<ProfileCustomization> | nul
   const patterns: BgPattern[] = ["none", "dots", "grid", "stripes", "stars", "animated-gradient"];
   const cursors: CursorEffect[] = ["none", "sparkles", "stars", "hearts", "pixels"];
   const tickerEffects: TickerEffect[] = ["scroll", "bounce", "glow", "wave"];
-  const frames: AvatarFrame[] = ["none", "neon", "rainbow", "pixel", "gold", "cyber", "holo", "fire"];
+  const frames: AvatarFrame[] = ["none", "neon", "rainbow", "pixel", "gold", "cyber", "holo", "fire", "owner"];
   const nameEffects: NameEffect[] = ["none", "gradient", "rainbow", "sparkle", "neon", "glitch", "fire"];
   const buttonStyles: ButtonStyle[] = ["pill", "rounded", "sharp", "retro", "neon"];
   const colorModes: ColorMode[] = ["dark", "light", "auto"];

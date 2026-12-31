@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ResetProfileButton } from "@/components/ResetProfileButton";
+import { Avatar, refreshAvatars } from "@/components/Avatar";
 import { Shell } from "@/components/Shell";
 import { api } from "@/lib/client";
 
 type AdminData = {
   ipBanEnabled: boolean;
   isOwner: boolean;
+  moderationLog?: Record<string, string>[];
   items: Record<string, string>[];
   reports: Record<string, string>[];
   posts: Record<string, string>[];
@@ -21,6 +24,7 @@ type AdminData = {
     google_email: string | null;
     is_admin: boolean;
     is_owner: boolean;
+    is_tester: boolean;
     is_banned: boolean;
     ban_reason: string | null;
     is_sample: boolean;
@@ -160,18 +164,41 @@ export default function AdminPage() {
                       <Link href={`/u/${u.username}`}><strong>{u.display_name}</strong> (@{u.username})</Link>{" "}
                       {u.is_owner ? <span className="badge founding">Owner</span> : null}
                       {u.is_admin && !u.is_owner ? <span className="badge">Admin</span> : null}
+                      {u.is_tester ? <span className="badge">Tester</span> : null}{" "}
                       {u.is_banned ? <span className="danger"> · BANNED ({u.ban_reason || "banned"})</span> : null}
                       {u.google_email ? <div className="muted" style={{ fontSize: 12 }}>{u.google_email}</div> : null}
                     </div>
+                    <div className="row">
+                      <Avatar username={u.username} size={40} />
+                      <button
+                        className="btn sm"
+                        type="button"
+                        onClick={async () => {
+                          const grant = !u.is_tester;
+                          try {
+                            await api("/api/admin/profile-actions", {
+                              method: "POST",
+                              headers: { "content-type": "application/json" },
+                              body: JSON.stringify({ action: grant ? "grant-tester" : "revoke-tester", id: u.id }),
+                            });
+                            setError("");
+                            setNote((grant ? "Granted tester role to @" : "Revoked tester role from @") + u.username + ".");
+                            refreshAvatars();
+                            load();
+                          } catch (e) {
+                            setError(e instanceof Error ? e.message : "Action failed");
+                          }
+                        }}
+                      >
+                        {u.is_tester ? "Revoke tester" : "Grant tester"}
+                      </button>
+                      {u.is_owner && data.isOwner ? (
+                        <ResetProfileButton id={u.id} username={u.username} onDone={() => { setNote("Reset @" + u.username + " to the default profile."); load(); }} />
+                      ) : null}
+                    </div>
                     {!u.is_owner ? (
                       <div className="row">
-                        <button
-                          className="btn sm"
-                          type="button"
-                          onClick={() => act({ action: "clear-profile", id: u.id }, `Cleared @${u.username}'s profile.`)}
-                        >
-                          Clear profile
-                        </button>
+                        <ResetProfileButton id={u.id} username={u.username} onDone={() => { setNote("Reset @" + u.username + " to the default profile."); load(); }} />
                         {u.is_banned ? (
                           <button
                             className="btn sm"
@@ -198,6 +225,46 @@ export default function AdminPage() {
                     ) : null}
                   </div>
                 ))}
+                <form
+                  className="card stack"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const form = new FormData(e.currentTarget);
+                    const action = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") || "grant-tester";
+                    try {
+                      await api("/api/admin/profile-actions", {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ action, username: String(form.get("testerUsername") ?? "") }),
+                      });
+                      setError("");
+                      setNote(action === "grant-tester" ? "Tester role granted." : "Tester role revoked.");
+                      refreshAvatars();
+                      load();
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : "Action failed");
+                    }
+                  }}
+                >
+                  <strong>Tester role by username</strong>
+                  <input name="testerUsername" placeholder="Username" required />
+                  <div className="row">
+                    <button className="btn sm primary" type="submit" value="grant-tester">Grant tester</button>
+                    <button className="btn sm" type="submit" value="revoke-tester">Revoke tester</button>
+                  </div>
+                </form>
+                <details className="card" open>
+                  <summary><strong>Moderation log</strong></summary>
+                  <div className="stack" style={{ marginTop: 10 }}>
+                    {(data.moderationLog ?? []).length === 0 ? <p className="muted">No profile moderation actions yet.</p> : null}
+                    {(data.moderationLog ?? []).map((entry) => (
+                      <div key={entry.id} style={{ fontSize: 13, borderTop: "1px solid var(--border)", paddingTop: 8 }}>
+                        <strong>@{entry.actor_username}</strong> → @{entry.target_username} · {entry.details}
+                        <div className="muted">{new Date(entry.created_at).toLocaleString()}</div>
+                      </div>
+                    ))}
+                  </div>
+                </details>
                 {data.bannedIps.length > 0 ? (
                   <div className="card stack">
                     <h3>Recorded Banned IPs & Devices ({data.bannedIps.length})</h3>

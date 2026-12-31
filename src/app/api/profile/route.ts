@@ -1,3 +1,7 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { allowedGifUrl } from "@/lib/gifs";
+import { ANIMATED_PROFILE_LOCKED, animatedProfilePerk, isAnimatedImage } from "@/lib/perks";
 import { currentUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { assertSameOrigin, bad, json } from "@/lib/http";
@@ -53,6 +57,10 @@ export async function POST(request: Request) {
     customization = sanitizeCustomization(JSON.parse(String(form.get("customization") ?? "null")));
   } catch {
     customization = sanitizeCustomization(null);
+  }
+
+  if (customization.avatarFrame === "owner" && !(user.isOwner && user.username.toLowerCase() === "spof")) {
+    return bad("This avatar frame is only available to the owner.", 403);
   }
 
   let widgets: ProfileWidgets = sanitizeWidgets(null);
@@ -146,13 +154,22 @@ export async function POST(request: Request) {
   async function saveSingleFile(
     file: File,
     kindRule: "audio" | "image" | "video" | "image-or-video",
+    profileImage = false,
   ): Promise<string> {
+    if (profileImage && file.size > 8 * 1024 * 1024 && (file.type === "image/gif" || /\.gif$/i.test(file.name))) {
+      throw new UploadError("GIF limit is 8 MB.");
+    }
     const upload = await prepareUpload(file);
     if (kindRule === "audio" && upload.kind !== "audio") throw new UploadError("Audio files only.");
     if (kindRule === "image" && upload.kind !== "image") throw new UploadError("Image files only.");
     if (kindRule === "video" && upload.kind !== "video") throw new UploadError("Video files only.");
     if (kindRule === "image-or-video" && upload.kind !== "image" && upload.kind !== "video") {
       throw new UploadError("Image or video files only.");
+    }
+    if (profileImage && isAnimatedImage(upload.bytes, upload.mime)) {
+      if (upload.bytes.length > 8 * 1024 * 1024) throw new UploadError("GIF limit is 8 MB.");
+      const perk = await animatedProfilePerk(user.id);
+      if (!perk.unlocked) throw new UploadError(ANIMATED_PROFILE_LOCKED);
     }
     const room = await uploadRoom(user.id, upload.bytes.length);
     if (room) throw new UploadError(room);
@@ -184,18 +201,74 @@ export async function POST(request: Request) {
     return id;
   }
 
+  async function pickedGif(url: string): Promise<File> {
+    if (!allowedGifUrl(url)) throw new UploadError("Choose a GIF from the GIF picker.");
+    const max = 8 * 1024 * 1024;
+    if (/^\/sample-gifs\/(wave|spark|star)\.gif$/.test(url)) {
+      const bytes = await readFile(join(process.cwd(), "public", url.slice(1)));
+      return new File([new Uint8Array(bytes)], "profile.gif", { type: "image/gif" });
+    }
+    if (url.startsWith("/")) throw new UploadError("Choose a GIF from the GIF picker.");
+    try {
+      const parsed = new URL(url);
+      if (parsed.username || parsed.password || parsed.port) throw new UploadError("Choose a GIF from the GIF picker.");
+      const response = await fetch(parsed, { redirect: "error", signal: AbortSignal.timeout(12000) });
+      if (!response.ok || !response.body) throw new UploadError("Couldn't load that GIF. Please try another.");
+      if (Number(response.headers.get("content-length") ?? 0) > max) throw new UploadError("GIF limit is 8 MB.");
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        total += part.value.length;
+        if (total > max) {
+          await reader.cancel();
+          throw new UploadError("GIF limit is 8 MB.");
+        }
+        chunks.push(part.value);
+      }
+      const bytes = Buffer.concat(chunks);
+      const mime = bytes.subarray(0, 3).toString() === "GIF" ? "image/gif" :
+        bytes.subarray(0, 4).toString() === "RIFF" && bytes.subarray(8, 12).toString() === "WEBP" ? "image/webp" : "";
+      if (!mime) throw new UploadError("That selection is not a GIF image. Please choose another.");
+      return new File([new Uint8Array(bytes)], mime === "image/gif" ? "profile.gif" : "profile.webp", { type: mime });
+    } catch (error) {
+      if (error instanceof UploadError) throw error;
+      throw new UploadError("Couldn't load that GIF. Please try another.");
+    }
+  }
+
   async function saveSlot(
     field: string,
     slot: "avatar_media_id" | "banner_media_id" | "song_media_id" | "background_media_id" | "trailer_media_id",
     rule: "audio" | "image" | "video" | "image-or-video",
   ) {
-    const file = form.get(field);
+    let file = form.get(field);
+    const gifUrl = field === "avatar" || field === "banner" ? String(form.get(field + "GifUrl") ?? "").trim() : "";
+    const profileImage = field === "avatar" || field === "banner";
+    if (gifUrl) {
+      const perk = await animatedProfilePerk(user.id);
+      if (!perk.unlocked) throw new UploadError(ANIMATED_PROFILE_LOCKED);
+      file = await pickedGif(gifUrl);
+    }
     if (!(file instanceof File) || file.size === 0) return;
-    const id = await saveSingleFile(file, rule);
+    const id = await saveSingleFile(file, rule, profileImage);
     await sql(`update profiles set ${slot} = $2 where user_id = $1`, [user.id, id]);
   }
 
   try {
+    // Reject locked animated uploads before saving any other profile changes.
+    for (const field of ["avatar", "banner"] as const) {
+      const file = form.get(field);
+      const picked = String(form.get(field + "GifUrl") ?? "").trim();
+      let animated = Boolean(picked);
+      if (file instanceof File && file.size > 0) {
+        const upload = await prepareUpload(file);
+        animated = animated || isAnimatedImage(upload.bytes, upload.mime);
+      }
+      if (animated && !(await animatedProfilePerk(user.id)).unlocked) return bad(ANIMATED_PROFILE_LOCKED, 403);
+    }
     await saveSlot("avatar", "avatar_media_id", "image");
     await saveSlot("banner", "banner_media_id", "image-or-video");
     await saveSlot("song", "song_media_id", "audio");

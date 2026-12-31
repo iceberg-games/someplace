@@ -1,5 +1,7 @@
 "use client";
 
+import { Avatar } from "@/components/Avatar";
+
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -105,7 +107,7 @@ function DiscoverContent() {
           {users.slice(0, type === "users" ? 24 : 6).map((u) => (
             <Link key={u.username} className="row" href={`/u/${u.username}`} style={{ justifyContent: "space-between" }}>
               <div className="row">
-                {u.avatarId ? <img className="avatar" src={`/api/media/${u.avatarId}`} alt="" /> : <div className="avatar" />}
+                <Avatar username={u.username} src={u.avatarId ? "/api/media/" + u.avatarId : null} />
                 <div>
                   <strong>{u.displayName}</strong> {u.isSample ? <span className="sample">Sample</span> : null}
                   <div className="muted" style={{ fontSize: 13 }}>

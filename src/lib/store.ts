@@ -1,4 +1,5 @@
 import { sql } from "./db";
+import { visibleAvatarFrame } from "./perks";
 import { computeEarnedBadges, type EarnedBadge } from "./streaks";
 import {
   DEFAULT_CUSTOMIZATION,
@@ -217,7 +218,7 @@ export async function getProfile(
     best_visit_streak: number;
     created_at: string;
   }>(
-    `select id, username, display_name, bio, is_sample, is_admin, is_owner, is_banned, member_number, invited_by,
+    `select id, username, display_name, bio, is_sample, is_admin, is_owner, is_tester, is_banned, member_number, invited_by,
             coalesce(visit_streak, 0) as visit_streak, coalesce(upload_streak, 0) as upload_streak,
             coalesce(best_visit_streak, 0) as best_visit_streak, created_at
      from users where username = $1`,
@@ -449,7 +450,11 @@ export async function getProfile(
     tickerColor: profile.ticker_color,
     tickerFont: profile.ticker_font,
     theme: sanitizeTheme(profile.theme),
-    customization: sanitizeCustomization(profile.customization),
+    customization: {
+      ...sanitizeCustomization(profile.customization),
+      avatarFrame: visibleAvatarFrame(sanitizeCustomization(profile.customization).avatarFrame, user.is_owner ? user.username : "") as ProfileCustomization["avatarFrame"],
+    },
+    isTester: Boolean((user as typeof user & { is_tester?: boolean }).is_tester),
     badges: Array.isArray(profile.badges) ? profile.badges.filter((b) => typeof b === "string").slice(0, 8) : [],
     pinnedPostId: profile.pinned_post_id,
     allowFriendDecorations: profile.allow_friend_decorations !== false,

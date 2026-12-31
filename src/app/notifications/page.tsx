@@ -1,5 +1,7 @@
 "use client";
 
+import { Avatar } from "@/components/Avatar";
+
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
@@ -93,11 +95,7 @@ export default function NotificationsPage() {
               }}
             >
               <div className="row">
-                {n.actorAvatarId ? (
-                  <img className="avatar" style={{ width: 34, height: 34 }} src={`/api/media/${n.actorAvatarId}`} alt="" />
-                ) : (
-                  <div className="avatar" style={{ width: 34, height: 34 }} />
-                )}
+                <Avatar username={n.actorUsername} src={n.actorAvatarId ? "/api/media/" + n.actorAvatarId : null} size={34} />
                 <div>
                   <div>{n.message}</div>
                   <div className="muted" style={{ fontSize: 12 }}>{new Date(n.createdAt).toLocaleString()}</div>
@@ -118,7 +116,7 @@ export default function NotificationsPage() {
           {incoming.map((req) => (
             <div key={req.id} className="row" style={{ justifyContent: "space-between" }}>
               <Link className="row" href={`/u/${req.username}`}>
-                {req.avatarId ? <img className="avatar" src={`/api/media/${req.avatarId}`} alt="" /> : <div className="avatar" />}
+                <Avatar username={req.username} src={req.avatarId ? "/api/media/" + req.avatarId : null} />
                 <div>
                   <strong>{req.displayName}</strong>
                   <div className="muted">@{req.username}</div>
@@ -225,7 +223,7 @@ export default function NotificationsPage() {
           {friends.map((f) => (
             <div key={f.username} className="row" style={{ justifyContent: "space-between" }}>
               <Link className="row" href={`/u/${f.username}`}>
-                {f.avatarId ? <img className="avatar" src={`/api/media/${f.avatarId}`} alt="" /> : <div className="avatar" />}
+                <Avatar username={f.username} src={f.avatarId ? "/api/media/" + f.avatarId : null} />
                 <div>
                   <strong>{f.displayName}</strong>
                   <div className="muted">@{f.username}</div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { Avatar } from "@/components/Avatar";
+
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -122,11 +124,7 @@ export default function PostPage() {
 
               <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
                 <Link className="row" href={`/u/${post.author.username}`}>
-                  {post.author.avatarId ? (
-                    <img className="avatar" src={`/api/media/${post.author.avatarId}`} alt="" />
-                  ) : (
-                    <div className="avatar" />
-                  )}
+                  <Avatar username={post.author.username} src={post.author.avatarId ? "/api/media/" + post.author.avatarId : null} />
                   <div>
                     <strong>{post.author.displayName}</strong>
                     <div className="muted" style={{ fontSize: 13 }}>
@@ -376,11 +374,7 @@ export default function PostPage() {
                   <div key={comment.id} className="stack" style={{ borderTop: "1px solid var(--border)", paddingTop: 10 }}>
                     <div className="row" style={{ justifyContent: "space-between" }}>
                       <Link className="row" href={`/u/${comment.username}`}>
-                        {comment.avatarId ? (
-                          <img className="avatar" style={{ width: 32, height: 32 }} src={`/api/media/${comment.avatarId}`} alt="" />
-                        ) : (
-                          <div className="avatar" style={{ width: 32, height: 32 }} />
-                        )}
+                        <Avatar username={comment.username} src={comment.avatarId ? "/api/media/" + comment.avatarId : null} size={32} />
                         <div>
                           {comment.isPinned ? <div className="pinned-tag">📌 Pinned by creator</div> : null}
                           <strong>@{comment.username}</strong>{" "}
@@ -427,7 +421,7 @@ export default function PostPage() {
                     {replies.map((rep) => (
                       <div key={rep.id} className="comment-reply stack">
                         <div className="row" style={{ justifyContent: "space-between" }}>
-                          <strong>@{rep.username}</strong>
+                          <span className="row" style={{ gap: 8 }}><Avatar username={rep.username} src={rep.avatarId ? "/api/media/" + rep.avatarId : null} size={32} /><strong>@{rep.username}</strong></span>
                           {viewer && (viewer.isAdmin || viewer.username === rep.username) ? (
                             <button
                               className="btn sm danger-btn"

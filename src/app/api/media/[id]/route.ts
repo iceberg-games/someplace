@@ -1,3 +1,5 @@
+import sharp from "sharp";
+import { animatedProfilePerk, isAnimatedImage } from "@/lib/perks";
 import { currentUser } from "@/lib/auth";
 import { asBuffer, sql } from "@/lib/db";
 import { canViewMedia } from "@/lib/store";
@@ -21,15 +23,42 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const owner = user?.id === media.owner_id || user?.isAdmin;
   if (wantsDownload && !media.allow_download && !owner) return new Response("Downloads are off for this file.", { status: 403 });
 
-  const bytes = asBuffer(media.bytes);
+  let bytes = asBuffer(media.bytes);
+  let servedMime = media.mime;
+  let checkedAnimation = false;
+  if (isAnimatedImage(bytes, media.mime)) {
+    const profiles = await sql<{ user_id: string }>(
+      "select user_id from profiles where avatar_media_id = $1 or banner_media_id = $1",
+      [id],
+    );
+    if (profiles.length) {
+      checkedAnimation = true;
+      for (const p of profiles) {
+        if (!(await animatedProfilePerk(p.user_id)).unlocked) {
+          const animatedPost = await sql(
+            "select 1 from post_media pm join posts p on p.id = pm.post_id where pm.media_id = $1 and p.status = 'published' limit 1",
+            [id],
+          );
+          if (!animatedPost.length) {
+            try {
+              bytes = await sharp(bytes, { animated: false, pages: 1 }).png().toBuffer();
+              servedMime = "image/png";
+            } catch {
+              return new Response("Animated profiles unlock at 100 followers", { status: 403 });
+            }
+          }
+        }
+      }
+    }
+  }
   const range = request.headers.get("range");
-  const contentType = safeContentType(media.mime);
+  const contentType = safeContentType(servedMime);
   const inline = contentType.startsWith("image/") || contentType.startsWith("video/") || contentType.startsWith("audio/");
   const headers = new Headers({
     "content-type": contentType,
     "x-content-type-options": "nosniff",
     "accept-ranges": "bytes",
-    "cache-control": "private, max-age=60",
+    "cache-control": checkedAnimation ? "private, no-store" : "private, max-age=60",
     "content-disposition": `${wantsDownload || !inline ? "attachment" : "inline"}; filename="${safeFilename(media.filename)}"`,
   });
 

@@ -1,5 +1,9 @@
 "use client";
 
+import { ResetProfileButton } from "@/components/ResetProfileButton";
+
+import { Avatar } from "@/components/Avatar";
+
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -38,6 +42,7 @@ type Profile = {
   bio: string;
   isSample: boolean;
   isOwner?: boolean;
+  isTester?: boolean;
   isAdmin?: boolean;
   isFoundingMember?: boolean;
   memberNumber?: number | null;
@@ -83,7 +88,7 @@ type Profile = {
 export default function ProfilePage() {
   const { username } = useParams<{ username: string }>();
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [me, setMe] = useState<{ username: string; isAdmin: boolean } | null>(null);
+  const [me, setMe] = useState<{ username: string; isAdmin: boolean; isOwner?: boolean } | null>(null);
   const [note, setNote] = useState("");
   const [wallNote, setWallNote] = useState("");
   const [showDecorate, setShowDecorate] = useState(false);
@@ -159,13 +164,7 @@ export default function ProfilePage() {
         <div className="card stack">
           <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
             <div className="row" style={{ alignItems: "center" }}>
-              <div className={`avatar-wrap frame-${custom.avatarFrame}`}>
-                {profile.avatarId ? (
-                  <img className="avatar-lg" src={`/api/media/${profile.avatarId}`} alt="" />
-                ) : (
-                  <div className="avatar-lg" />
-                )}
-              </div>
+              <Avatar large username={profile.username} src={profile.avatarId ? "/api/media/" + profile.avatarId : null} frame={custom.avatarFrame} tester={Boolean(profile.isTester)} />
               <div>
                 <h2 className={custom.nameEffect !== "none" ? `name-${custom.nameEffect}` : ""}>
                   {profile.displayName}
@@ -250,6 +249,16 @@ export default function ProfilePage() {
               ) : null}
             </div>
           </div>
+
+          {(me?.isAdmin || me?.isOwner) && (me.isOwner || !(profile.isOwner || profile.username.toLowerCase() === "spof")) ? (
+            <div className="row">
+              <ResetProfileButton
+                id={profile.id}
+                username={profile.username}
+                onDone={() => { setNote("Profile reset to default."); load(); }}
+              />
+            </div>
+          ) : null}
 
           <div className="muted" style={{ fontSize: 13 }}>
             {formatCount(profile.subscriberCount)} subscribers · {formatCount(profile.totalViews ?? 0)} views · {profile.friendsCount} friends · {profile.visitCount ?? 0} visits
@@ -426,7 +435,7 @@ export default function ProfilePage() {
                   <div className="friends">
                     {profile.topFriends.map((f) => (
                       <Link key={f.username} href={`/u/${f.username}`} className="friend stack" style={{ alignItems: "center" }}>
-                        {f.avatarId ? <img className="avatar" src={`/api/media/${f.avatarId}`} alt="" /> : <div className="avatar" />}
+                        <Avatar username={f.username} src={f.avatarId ? "/api/media/" + f.avatarId : null} />
                         <span>{f.displayName}</span>
                       </Link>
                     ))}
