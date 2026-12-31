@@ -1,3 +1,26 @@
+# Planned host: Hugging Face Spaces (Docker Space) - blocked, needs PRO
+
+Planned address: https://bluestarsomeplace-someplace.hf.space (Space: `bluestarsomeplace/someplace`). As of Dec 30, 2026 this is NOT deployed: Hugging Face refused to create the Docker Space on the free account (402, Docker Spaces now need PRO).
+Render's free plan asked for a credit card, so a free Hugging Face Docker Space was tried instead, but Hugging Face now requires a paid PRO plan to create Docker Spaces.
+The database is still the free Neon Postgres project.
+
+- `README.md` starts with the Space settings (`sdk: docker`, `app_port: 7860`).
+- The `Dockerfile` listens on port 7860 and runs as uid 1000, which is how Spaces run containers.
+- Space secrets: `DATABASE_URL` (Neon) and `SOMEPLACE_ADMIN_CLAIM`. Space variable: `NODE_ENV=production`.
+- To redeploy after a change: commit and push to GitHub `iceberg-games/someplace` `main`, then upload the
+  same files to the Space (from a checkout, with `HF_TOKEN` set to the Space's write token):
+
+  ```bash
+  hf upload bluestarsomeplace/someplace . . --type space \
+    --exclude "node_modules/*" ".next/*" ".git/*" ".pglite/*" ".env*" "*.tsbuildinfo" \
+    --commit-message "Update Someplace"
+  ```
+
+  The Space rebuilds on its own (a few minutes). Check progress with `hf spaces info bluestarsomeplace/someplace`.
+- Free Spaces can go to sleep after a long time without visitors; the next visit wakes them.
+
+The older Render notes below are kept for reference.
+
 # Deploy Someplace for free (public, no Grok account needed)
 
 Someplace is a Next.js 15 app with its own username/password accounts. It stores everything,

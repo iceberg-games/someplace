@@ -13,6 +13,16 @@ COPY . .
 RUN npx next build
 
 ENV NODE_ENV=production
-ENV PORT=3000
-EXPOSE 3000
+# Hugging Face Spaces sends traffic to port 7860 (see app_port in README.md).
+ENV PORT=7860
+ENV HOSTNAME=0.0.0.0
+ENV HOME=/home/node
+ENV NEXT_TELEMETRY_DISABLED=1
+
+# Hugging Face Spaces runs the container as uid 1000, so make the app writable for that user.
+RUN mkdir -p /home/node /app/.next/cache \
+  && chown -R 1000:1000 /app /home/node
+USER 1000
+
+EXPOSE 7860
 CMD ["sh", "-c", "node scripts/migrate.mjs && npm start"]

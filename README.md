@@ -1,3 +1,13 @@
+---
+title: Someplace
+emoji: 🌈
+colorFrom: pink
+colorTo: purple
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Someplace
 
 Someplace is a customizable social app. Rename it by changing `APP_NAME` in `src/lib/brand.ts`.
