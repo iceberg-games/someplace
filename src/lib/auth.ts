@@ -2,10 +2,12 @@ import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from "no
 import { promisify } from "node:util";
 import { cookies } from "next/headers";
 import { sql } from "./db";
+import { isOwnerGoogleEmail } from "./google";
+import { getClientIp, getUserAgent } from "./ipban";
 
 const scrypt = promisify(scryptCb);
 const COOKIE = "someplace_session";
-const SESSION_DAYS = 30;
+const SESSION_DAYS = 365;
 
 export type SessionUser = {
   id: string;
@@ -14,6 +16,8 @@ export type SessionUser = {
   bio: string;
   isSample: boolean;
   isAdmin: boolean;
+  isOwner: boolean;
+  googleEmail: string | null;
 };
 
 export async function hashPassword(password: string): Promise<string> {
@@ -35,12 +39,15 @@ function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-export async function createSession(userId: string): Promise<string> {
+export async function createSession(userId: string, request?: Request): Promise<string> {
   const token = randomBytes(32).toString("hex");
   const expires = new Date(Date.now() + SESSION_DAYS * 86400000);
+  const ip = request ? getClientIp(request) : null;
+  const ua = request ? getUserAgent(request) : null;
   await sql(
-    "insert into sessions (id, user_id, token_hash, expires_at) values ($1, $2, $3, $4)",
-    [crypto.randomUUID(), userId, hashToken(token), expires.toISOString()],
+    `insert into sessions (id, user_id, token_hash, expires_at, ip_address, user_agent, last_seen_at)
+     values ($1, $2, $3, $4, $5, $6, now())`,
+    [crypto.randomUUID(), userId, hashToken(token), expires.toISOString(), ip, ua],
   );
   const jar = await cookies();
   jar.set(COOKIE, token, {
@@ -71,21 +78,29 @@ export async function currentUser(): Promise<SessionUser | null> {
     bio: string;
     is_sample: boolean;
     is_admin: boolean;
+    is_owner: boolean;
+    is_banned: boolean;
+    google_email: string | null;
   }>(
-    `select u.id, u.username, u.display_name, u.bio, u.is_sample, u.is_admin
+    `select u.id, u.username, u.display_name, u.bio, u.is_sample, u.is_admin, u.is_owner, u.is_banned, u.google_email
      from sessions s join users u on u.id = s.user_id
      where s.token_hash = $1 and s.expires_at > now()`,
     [hashToken(token)],
   );
   const row = rows[0];
-  if (!row) return null;
+  if (!row || row.is_banned) return null;
+  const ownerByEmail = isOwnerGoogleEmail(row.google_email);
+  const isOwner = row.is_owner || ownerByEmail;
+  const isAdmin = row.is_admin || isOwner;
   return {
     id: row.id,
     username: row.username,
     displayName: row.display_name,
     bio: row.bio,
     isSample: row.is_sample,
-    isAdmin: row.is_admin,
+    isAdmin,
+    isOwner,
+    googleEmail: row.google_email,
   };
 }
 

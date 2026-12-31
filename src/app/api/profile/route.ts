@@ -2,10 +2,17 @@ import { currentUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { assertSameOrigin, bad, json } from "@/lib/http";
 import { LIMITS } from "@/lib/limits";
-import { ensureProfile, uploadRoom } from "@/lib/store";
-import { DEFAULT_SECTIONS, sanitizeTheme, type Theme } from "@/lib/theme";
-import { classifyUpload, imageTooLarge, sniff } from "@/lib/uploads";
 import { moderateUpload } from "@/lib/moderation";
+import { ensureProfile, uploadRoom } from "@/lib/store";
+import {
+  DEFAULT_SECTIONS,
+  PROFILE_BADGES,
+  sanitizeCustomization,
+  sanitizeTheme,
+  type ProfileCustomization,
+  type Theme,
+} from "@/lib/theme";
+import { classifyUpload, imageTooLarge, sniff } from "@/lib/uploads";
 
 export const runtime = "nodejs";
 
@@ -17,6 +24,7 @@ export async function POST(request: Request) {
   const user = session;
   await ensureProfile(user.id);
   const form = await request.formData();
+
   const displayName = String(form.get("displayName") ?? user.displayName).trim().slice(0, 40) || user.displayName;
   const bio = String(form.get("bio") ?? "").slice(0, LIMITS.bio);
   const tickerText = String(form.get("tickerText") ?? "").slice(0, LIMITS.ticker);
@@ -25,7 +33,38 @@ export async function POST(request: Request) {
   const tickerFont = String(form.get("tickerFont") ?? "ui").slice(0, 20);
   const layout = form.get("layout") === "compact" ? "compact" : "comfortable";
   const applyThemeToApp = form.get("applyThemeToApp") === "true";
-  let theme = sanitizeTheme(JSON.parse(String(form.get("theme") ?? "null")) as Theme);
+  const allowFriendDecorations = form.get("allowFriendDecorations") !== "false";
+
+  const theme = sanitizeTheme(JSON.parse(String(form.get("theme") ?? "null")) as Theme);
+
+  let customization: ProfileCustomization = sanitizeCustomization(null);
+  try {
+    customization = sanitizeCustomization(JSON.parse(String(form.get("customization") ?? "null")));
+  } catch {
+    customization = sanitizeCustomization(null);
+  }
+
+  let badges: string[] = [];
+  try {
+    const parsed = JSON.parse(String(form.get("badges") ?? "[]"));
+    const allowed = new Set<string>(PROFILE_BADGES.map((b) => b.id));
+    if (Array.isArray(parsed)) {
+      badges = parsed.filter((b): b is string => typeof b === "string" && allowed.has(b)).slice(0, 8);
+    }
+  } catch {
+    badges = [];
+  }
+
+  let pinnedPostId: string | null = null;
+  const rawPinned = String(form.get("pinnedPostId") ?? "").trim();
+  if (rawPinned) {
+    const check = await sql<{ id: string }>(
+      "select id from posts where id = $1 and author_id = $2 and status = 'published'",
+      [rawPinned, user.id],
+    );
+    if (check[0]) pinnedPostId = check[0].id;
+  }
+
   let sections = DEFAULT_SECTIONS;
   try {
     const parsed = JSON.parse(String(form.get("sections") ?? "null"));
@@ -37,6 +76,7 @@ export async function POST(request: Request) {
   } catch {
     sections = DEFAULT_SECTIONS;
   }
+
   let savedStyles: Theme[] = [];
   try {
     const parsed = JSON.parse(String(form.get("savedStyles") ?? "[]"));
@@ -44,27 +84,38 @@ export async function POST(request: Request) {
   } catch {
     savedStyles = [];
   }
-  let topFriendIds: string[] = [];
+
+  const topFriendIds: string[] = [];
   try {
     const names = JSON.parse(String(form.get("topFriends") ?? "[]"));
     if (Array.isArray(names)) {
       for (const name of names.slice(0, 8)) {
-        const row = await sql<{ id: string }>("select id from users where username = $1", [String(name).toLowerCase()]);
+        const row = await sql<{ id: string }>("select id from users where username = $1 and is_banned = false", [
+          String(name).toLowerCase(),
+        ]);
         if (row[0] && row[0].id !== user.id) topFriendIds.push(row[0].id);
       }
     }
   } catch {
-    topFriendIds = [];
+    // ignore
   }
 
-  async function saveFile(field: string, slot: "avatar_media_id" | "banner_media_id" | "song_media_id") {
+  async function saveFile(
+    field: string,
+    slot: "avatar_media_id" | "banner_media_id" | "song_media_id" | "background_media_id",
+  ) {
     const file = form.get(field);
     if (!(file instanceof File) || file.size === 0) return;
     const bytes = Buffer.from(await file.arrayBuffer());
     const classified = classifyUpload(file.name, file.type, bytes.length);
     if ("error" in classified) throw new Error(classified.error);
     if (slot === "song_media_id" && classified.kind !== "audio") throw new Error("Profile songs need an audio file.");
-    if (slot !== "song_media_id" && classified.kind !== "image") throw new Error("Pictures need an image file.");
+    if (slot === "banner_media_id" && classified.kind !== "image" && classified.kind !== "video") {
+      throw new Error("Banners need an image or video file.");
+    }
+    if ((slot === "avatar_media_id" || slot === "background_media_id") && classified.kind !== "image") {
+      throw new Error("Pictures need an image file.");
+    }
     if (!sniff(bytes, classified.kind, file.name)) throw new Error("That file did not look right.");
     if (classified.kind === "image" && imageTooLarge(bytes)) throw new Error("That image is too large to check.");
     const room = await uploadRoom(user.id, bytes.length);
@@ -101,14 +152,21 @@ export async function POST(request: Request) {
     await saveFile("avatar", "avatar_media_id");
     await saveFile("banner", "banner_media_id");
     await saveFile("song", "song_media_id");
+    await saveFile("backgroundImage", "background_media_id");
   } catch (error) {
     return bad(error instanceof Error ? error.message : "Something went wrong");
   }
 
+  if (form.get("clearBackgroundImage") === "true") {
+    await sql("update profiles set background_media_id = null where user_id = $1", [user.id]);
+  }
+
   await sql("update users set display_name = $2, bio = $3 where id = $1", [user.id, displayName, bio]);
   await sql(
-    `update profiles set ticker_text = $2, ticker_speed = $3, ticker_color = $4, ticker_font = $5, theme = $6::jsonb,
-        saved_styles = $7::jsonb, apply_theme_to_app = $8, sections = $9::jsonb, top_friend_ids = $10::jsonb, layout = $11
+    `update profiles
+     set ticker_text = $2, ticker_speed = $3, ticker_color = $4, ticker_font = $5, theme = $6::jsonb,
+         saved_styles = $7::jsonb, apply_theme_to_app = $8, sections = $9::jsonb, top_friend_ids = $10::jsonb,
+         layout = $11, allow_friend_decorations = $12, pinned_post_id = $13, badges = $14::jsonb, customization = $15::jsonb
      where user_id = $1`,
     [
       user.id,
@@ -122,6 +180,10 @@ export async function POST(request: Request) {
       JSON.stringify(sections),
       JSON.stringify(topFriendIds),
       layout,
+      allowFriendDecorations,
+      pinnedPostId,
+      JSON.stringify(badges),
+      JSON.stringify(customization),
     ],
   );
   return json({ ok: true });

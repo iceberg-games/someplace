@@ -1,3 +1,52 @@
+export type CardStyle = "solid" | "glass" | "outline" | "elevated";
+export type BgPattern = "none" | "dots" | "grid" | "stripes" | "stars" | "animated-gradient";
+export type CursorEffect = "none" | "sparkles" | "stars" | "hearts" | "pixels";
+export type TickerEffect = "scroll" | "bounce" | "glow" | "wave";
+export type TickerDirection = "left" | "right";
+
+export type ProfileCustomization = {
+  cardStyle: CardStyle;
+  bgPattern: BgPattern;
+  bgGradient: boolean;
+  bgGradientTo: string;
+  bgGradientAngle: number;
+  cursorEffect: CursorEffect;
+  tickerEffect: TickerEffect;
+  tickerDirection: TickerDirection;
+};
+
+export const DEFAULT_CUSTOMIZATION: ProfileCustomization = {
+  cardStyle: "solid",
+  bgPattern: "none",
+  bgGradient: false,
+  bgGradientTo: "#241838",
+  bgGradientAngle: 135,
+  cursorEffect: "none",
+  tickerEffect: "scroll",
+  tickerDirection: "left",
+};
+
+export const PROFILE_BADGES = [
+  { id: "star", emoji: "⭐", label: "Star" },
+  { id: "gamer", emoji: "🎮", label: "Gamer" },
+  { id: "artist", emoji: "🎨", label: "Artist" },
+  { id: "music", emoji: "🎵", label: "Music" },
+  { id: "3d", emoji: "🧊", label: "3D Maker" },
+  { id: "creator", emoji: "🎬", label: "Creator" },
+  { id: "vibe", emoji: "⚡", label: "Vibe" },
+  { id: "night", emoji: "🌙", label: "Night Owl" },
+  { id: "trend", emoji: "🔥", label: "Trendsetter" },
+  { id: "retro", emoji: "👾", label: "Retro" },
+  { id: "sparkle", emoji: "✨", label: "Sparkle" },
+  { id: "music_prod", emoji: "🎧", label: "Beats" },
+] as const;
+
+export const FRIEND_STICKERS = [
+  "⭐", "✨", "🔥", "💜", "🎮", "🎨", "🎵", "👾", "🌈", "⚡", "🦋", "🍀", "👑", "🚀", "🧊", "🎉",
+] as const;
+
+export const REACTION_EMOJIS = ["🔥", "✨", "😂", "😮", "👏", "❤️"] as const;
+
 export type Theme = {
   id: string;
   name: string;
@@ -21,6 +70,8 @@ export const FONT_CHOICES = [
   { id: "literata", label: "Literata", stack: "var(--font-literata), Georgia, serif" },
   { id: "plex", label: "IBM Plex Mono", stack: "var(--font-plex), ui-monospace, monospace" },
   { id: "pixel", label: "Pixel", stack: "var(--font-pixel), ui-monospace, monospace" },
+  { id: "system", label: "Clean Sans", stack: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' },
+  { id: "rounded", label: "Rounded", stack: '"Avenir Next Rounded", "SF Pro Rounded", var(--font-outfit), sans-serif' },
 ] as const;
 
 export const CURATED_STYLES: Theme[] = [
@@ -104,6 +155,86 @@ export const CURATED_STYLES: Theme[] = [
     radius: 22,
     density: "comfortable",
   },
+  {
+    id: "neon-arcade",
+    name: "Neon Arcade",
+    background: "#0b0918",
+    surface: "#151130",
+    text: "#f2f5ff",
+    muted: "#9da8d4",
+    accent: "#4df2ff",
+    button: "#ff4fd8",
+    buttonText: "#0b0918",
+    border: "#352a66",
+    fontUi: "plex",
+    fontDisplay: "pixel",
+    radius: 10,
+    density: "compact",
+  },
+  {
+    id: "velvet-rose",
+    name: "Velvet Rose",
+    background: "#1f0f18",
+    surface: "#301726",
+    text: "#fff2f6",
+    muted: "#d9b0c2",
+    accent: "#ff85b3",
+    button: "#ff85b3",
+    buttonText: "#1f0f18",
+    border: "#542a43",
+    fontUi: "outfit",
+    fontDisplay: "fraunces",
+    radius: 24,
+    density: "comfortable",
+  },
+  {
+    id: "cyber-mint",
+    name: "Cyber Mint",
+    background: "#091716",
+    surface: "#102826",
+    text: "#ebfffc",
+    muted: "#8ec4bc",
+    accent: "#3cf5c8",
+    button: "#3cf5c8",
+    buttonText: "#071a17",
+    border: "#1f4a45",
+    fontUi: "plex",
+    fontDisplay: "outfit",
+    radius: 14,
+    density: "comfortable",
+  },
+  {
+    id: "sunset-gold",
+    name: "Sunset Gold",
+    background: "#1e130c",
+    surface: "#2e1d12",
+    text: "#fff5e8",
+    muted: "#d6b59a",
+    accent: "#ff9e44",
+    button: "#ff9e44",
+    buttonText: "#1e130c",
+    border: "#523522",
+    fontUi: "outfit",
+    fontDisplay: "fraunces",
+    radius: 18,
+    density: "comfortable",
+  },
+  {
+    id: "cloud-pop",
+    name: "Cloud Pop",
+    background: "#eef4ff",
+    surface: "#ffffff",
+    text: "#182038",
+    muted: "#58668a",
+    accent: "#4f6bff",
+    button: "#4f6bff",
+    buttonText: "#ffffff",
+    border: "#cfdcf5",
+    fontUi: "rounded",
+    fontDisplay: "outfit",
+    radius: 24,
+    density: "comfortable",
+  },
 ];
 
 export const DEFAULT_THEME = CURATED_STYLES[0];
@@ -113,6 +244,7 @@ export const DEFAULT_SECTIONS = [
   { id: "bio", label: "Bio", visible: true },
   { id: "song", label: "Profile song", visible: true },
   { id: "friends", label: "Top friends", visible: true },
+  { id: "wall", label: "Friend stickers & wall", visible: true },
   { id: "posts", label: "Posts", visible: true },
 ];
 
@@ -120,44 +252,41 @@ export function fontStack(id: string): string {
   return FONT_CHOICES.find((f) => f.id === id)?.stack ?? FONT_CHOICES[0].stack;
 }
 
-export function normalizeHex(input: string, fallback: string): string {
-  const value = input.trim();
-  if (/^#[0-9a-fA-F]{6}$/.test(value)) return value.toLowerCase();
-  if (/^#[0-9a-fA-F]{3}$/.test(value)) {
-    return `#${value[1]}${value[1]}${value[2]}${value[2]}${value[3]}${value[3]}`.toLowerCase();
-  }
-  return fallback;
+function normalizeHex(value: string, fallback: string): string {
+  const clean = value.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(clean) ? clean.toLowerCase() : fallback;
 }
 
-function channel(hex: string, index: number): number {
-  return parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16) / 255;
+function hexToRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
 function luminance(hex: string): number {
-  const rgb = [0, 1, 2].map((i) => {
-    const c = channel(hex, i);
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  const [r, g, b] = hexToRgb(hex).map((c) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
   });
-  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
 export function contrastRatio(a: string, b: string): number {
-  const l1 = luminance(a);
-  const l2 = luminance(b);
-  const lighter = Math.max(l1, l2);
-  const darker = Math.min(l1, l2);
-  return (lighter + 0.05) / (darker + 0.05);
+  const la = luminance(a);
+  const lb = luminance(b);
+  const hi = Math.max(la, lb);
+  const lo = Math.min(la, lb);
+  return (hi + 0.05) / (lo + 0.05);
 }
 
-export function readableOn(background: string, preferred: string): string {
-  if (contrastRatio(background, preferred) >= 4.5) return preferred;
-  return contrastRatio(background, "#f7f3ea") >= contrastRatio(background, "#16121f") ? "#f7f3ea" : "#16121f";
+export function readableOn(bg: string, preferred: string): string {
+  if (contrastRatio(bg, preferred) >= 4.5) return preferred;
+  return contrastRatio(bg, "#f6f4ef") >= contrastRatio(bg, "#14121d") ? "#f6f4ef" : "#14121d";
 }
 
 export function sanitizeTheme(input: Partial<Theme> | null | undefined): Theme {
   const base = DEFAULT_THEME;
   const theme: Theme = {
-    id: typeof input?.id === "string" && input.id ? input.id.slice(0, 40) : "custom",
+    id: typeof input?.id === "string" && input.id.trim() ? input.id.trim().slice(0, 32) : "custom",
     name: typeof input?.name === "string" && input.name.trim() ? input.name.trim().slice(0, 40) : "Custom",
     background: normalizeHex(String(input?.background ?? ""), base.background),
     surface: normalizeHex(String(input?.surface ?? ""), base.surface),
@@ -179,10 +308,30 @@ export function sanitizeTheme(input: Partial<Theme> | null | undefined): Theme {
   return theme;
 }
 
-export function themeCss(theme: Theme): Record<string, string> {
+export function sanitizeCustomization(input: Partial<ProfileCustomization> | null | undefined): ProfileCustomization {
+  const cardStyles: CardStyle[] = ["solid", "glass", "outline", "elevated"];
+  const patterns: BgPattern[] = ["none", "dots", "grid", "stripes", "stars", "animated-gradient"];
+  const cursors: CursorEffect[] = ["none", "sparkles", "stars", "hearts", "pixels"];
+  const tickerEffects: TickerEffect[] = ["scroll", "bounce", "glow", "wave"];
+  return {
+    cardStyle: cardStyles.includes(input?.cardStyle as CardStyle) ? (input!.cardStyle as CardStyle) : "solid",
+    bgPattern: patterns.includes(input?.bgPattern as BgPattern) ? (input!.bgPattern as BgPattern) : "none",
+    bgGradient: Boolean(input?.bgGradient),
+    bgGradientTo: normalizeHex(String(input?.bgGradientTo ?? ""), DEFAULT_CUSTOMIZATION.bgGradientTo),
+    bgGradientAngle: Math.min(360, Math.max(0, Number(input?.bgGradientAngle ?? 135) || 135)),
+    cursorEffect: cursors.includes(input?.cursorEffect as CursorEffect) ? (input!.cursorEffect as CursorEffect) : "none",
+    tickerEffect: tickerEffects.includes(input?.tickerEffect as TickerEffect) ? (input!.tickerEffect as TickerEffect) : "scroll",
+    tickerDirection: input?.tickerDirection === "right" ? "right" : "left",
+  };
+}
+
+export function themeCss(theme: Theme, custom?: Partial<ProfileCustomization> | null): Record<string, string> {
   const safe = sanitizeTheme(theme);
+  const c = sanitizeCustomization(custom);
   return {
     "--bg": safe.background,
+    "--bg-to": c.bgGradient ? c.bgGradientTo : safe.background,
+    "--bg-angle": `${c.bgGradientAngle}deg`,
     "--surface": safe.surface,
     "--text": safe.text,
     "--muted": safe.muted,

@@ -22,5 +22,9 @@ export async function POST(request: Request) {
   );
   await sql("delete from follows where follower_id = $1 and followee_id = $2", [user.id, target[0].id]);
   await sql("delete from follows where follower_id = $1 and followee_id = $2", [target[0].id, user.id]);
+  await sql(
+    "delete from friend_requests where (sender_id = $1 and receiver_id = $2) or (sender_id = $2 and receiver_id = $1)",
+    [user.id, target[0].id],
+  );
   return json({ ok: true, blocked: true });
 }

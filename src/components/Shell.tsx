@@ -5,12 +5,15 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { APP_NAME } from "@/lib/brand";
 import { api, applyTheme } from "@/lib/client";
-import { themeCss, type Theme } from "@/lib/theme";
+import { themeCss, type ProfileCustomization, type Theme } from "@/lib/theme";
+import { InstallAppBanner } from "./InstallAppBanner";
 import { Logo } from "./Logo";
 
 type Me = {
-  user: { username: string; displayName: string; isAdmin: boolean } | null;
-  profile?: { applyThemeToApp: boolean; theme: Theme };
+  user: { id: string; username: string; displayName: string; isAdmin: boolean; isOwner?: boolean } | null;
+  profile?: { applyThemeToApp: boolean; theme: Theme; customization?: ProfileCustomization };
+  unreadMessages?: number;
+  notificationsCount?: number;
 };
 
 export function Shell({ children }: { children: React.ReactNode }) {
@@ -18,19 +21,37 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
 
   useEffect(() => {
-    api("/api/me").then((data: Me) => {
-      setMe(data);
-      if (data.profile?.applyThemeToApp) applyTheme(themeCss(data.profile.theme));
-    }).catch(() => setMe({ user: null }));
+    api("/api/me")
+      .then((data: Me) => {
+        setMe(data);
+        if (data.profile?.applyThemeToApp) {
+          applyTheme(themeCss(data.profile.theme, data.profile.customization));
+        }
+      })
+      .catch(() => setMe({ user: null }));
   }, [path]);
 
+  const unread = me?.unreadMessages ?? 0;
+  const notifs = me?.notificationsCount ?? 0;
+
   const links = [
-    ["/home", "Home"],
-    ["/discover", "Discover"],
-    ["/compose", "Post"],
-    ["/studio", "Style"],
-    [me?.user ? `/u/${me.user.username}` : "/login", "You"],
-  ] as const;
+    { href: "/home", label: "Home", badge: 0 },
+    { href: "/discover", label: "Discover", badge: 0 },
+    { href: "/chat", label: "Chat", badge: unread },
+    { href: "/notifications", label: "Inbox", badge: notifs },
+    { href: "/compose", label: "Post", badge: 0 },
+    { href: "/studio", label: "Style", badge: 0 },
+    { href: me?.user ? `/u/${me.user.username}` : "/login", label: "You", badge: 0 },
+  ];
+
+  const dockLinks = [
+    { href: "/home", label: "Home", badge: 0 },
+    { href: "/discover", label: "Discover", badge: 0 },
+    { href: "/chat", label: "Chat", badge: unread },
+    { href: "/notifications", label: "Inbox", badge: notifs },
+    { href: "/compose", label: "Post", badge: 0 },
+    { href: me?.user ? `/u/${me.user.username}` : "/login", label: "You", badge: 0 },
+  ];
 
   return (
     <div className="shell">
@@ -41,9 +62,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className="row">
           {me?.user ? (
             <>
-              {me.user.isAdmin ? <Link href="/admin">Admin</Link> : null}
+              <Link className="btn sm" href="/studio">Style</Link>
+              {me.user.isAdmin ? <Link className="btn sm" href="/admin">Admin</Link> : null}
               <button
-                className="btn"
+                className="btn sm"
                 type="button"
                 onClick={async () => {
                   await api("/api/auth/logout", { method: "POST" });
@@ -60,22 +82,53 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </header>
       <div className="wrap layout">
         <nav className="rail">
-          {links.map(([href, label]) => (
-            <Link key={href} href={href}>{label}</Link>
+          {links.map((item) => (
+            <Link key={item.href} href={item.href}>
+              <span>{item.label}</span>
+              {item.badge > 0 ? <span className="pill-count">{item.badge}</span> : null}
+            </Link>
           ))}
-          <Link href="/standards">Standards</Link>
+          <Link href="/standards"><span>Standards</span></Link>
         </nav>
         <main>{children}</main>
         <aside className="rail">
+          <InstallAppBanner />
+          {me?.user ? (
+            <div className="card stack">
+              <strong>Invite friends</strong>
+              <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+                Share your invite link so friends get credited to you when they join.
+              </p>
+              <button
+                className="btn sm"
+                type="button"
+                onClick={() => {
+                  const url = `${window.location.origin}/signup?invite=${encodeURIComponent(me.user!.username)}`;
+                  navigator.clipboard?.writeText(url);
+                }}
+              >
+                Copy invite link
+              </button>
+            </div>
+          ) : null}
           <div className="card stack">
             <strong>Sample accounts</strong>
-            <p className="muted">nova_sample, reed_sample, june_sample, and kit_sample are demo profiles, not real people.</p>
+            <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+              nova_sample, reed_sample, june_sample, and kit_sample are demo profiles, not real people.
+            </p>
           </div>
         </aside>
       </div>
       <nav className="dock">
-        {links.map(([href, label]) => (
-          <Link key={href} href={href}>{label}</Link>
+        {dockLinks.map((item) => (
+          <Link key={item.href} href={item.href}>
+            {item.label}
+            {item.badge > 0 ? (
+              <span className="pill-count" style={{ position: "absolute", top: 2, right: 2, minWidth: 16, height: 16, fontSize: 10 }}>
+                {item.badge}
+              </span>
+            ) : null}
+          </Link>
         ))}
       </nav>
     </div>
