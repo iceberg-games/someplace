@@ -187,3 +187,27 @@ test('file uploads detect actual formats and return useful validation errors', a
   const rejection = await route().post(request(blocked));
   assert.equal((await rejection.json()).post.status, 'blocked');
 });
+
+test('theme encode/decode round-trip and category/tag/streak helpers', () => {
+  const load = loader();
+  const theme = load('src/lib/theme');
+  const cats = load('src/lib/categories');
+  const streaks = load('src/lib/streaks');
+
+  const code = theme.encodeThemeCode(theme.CURATED_STYLES[5], { avatarFrame: 'rainbow', nameEffect: 'neon', glowIntensity: 18 });
+  assert.ok(code.startsWith('SP1:'));
+  const decoded = theme.decodeThemeCode(code);
+  assert.ok(decoded);
+  assert.equal(decoded.theme.name, 'Cyber Arcade');
+  assert.equal(decoded.customization.avatarFrame, 'rainbow');
+  assert.equal(decoded.customization.nameEffect, 'neon');
+  assert.equal(decoded.customization.glowIntensity, 18);
+
+  assert.equal(cats.sanitizeCategory('gaming'), 'Gaming');
+  assert.equal(cats.sanitizeCategory('unknown'), 'Other');
+  assert.deepEqual([...cats.parseTags('#Gaming, memes #3d')], ['gaming', 'memes', '3d']);
+  assert.equal(cats.formatDuration(65), '1:05');
+
+  const badges = streaks.computeEarnedBadges({ visitStreak: 4, uploadStreak: 2, postCount: 5, subscriberCount: 10, totalViews: 100 });
+  assert.ok(badges.length >= 5);
+});

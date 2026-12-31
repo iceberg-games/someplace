@@ -6,15 +6,18 @@ import { safeModerateUpload } from "@/lib/moderation";
 import { prepareUpload, readUploadForm, UploadError } from "@/lib/prepare-upload";
 import { ensureProfile, uploadRoom } from "@/lib/store";
 import {
-  DEFAULT_SECTIONS,
+  mergeSections,
   PROFILE_BADGES,
   sanitizeCustomization,
   sanitizeTheme,
+  sanitizeWidgets,
   type ProfileCustomization,
+  type ProfileWidgets,
   type Theme,
 } from "@/lib/theme";
 
 export const runtime = "nodejs";
+export const maxDuration = 120;
 
 export async function POST(request: Request) {
   const blocked = assertSameOrigin(request);
@@ -36,9 +39,12 @@ export async function POST(request: Request) {
   const tickerSpeed = Math.min(40, Math.max(8, Number(form.get("tickerSpeed") ?? 22) || 22));
   const tickerColor = String(form.get("tickerColor") ?? "").slice(0, 7);
   const tickerFont = String(form.get("tickerFont") ?? "ui").slice(0, 20);
-  const layout = form.get("layout") === "compact" ? "compact" : "comfortable";
+  const layoutRaw = String(form.get("layout") ?? "comfortable");
+  const layout = layoutRaw === "compact" ? "compact" : layoutRaw === "spacious" ? "spacious" : "comfortable";
   const applyThemeToApp = form.get("applyThemeToApp") === "true";
   const allowFriendDecorations = form.get("allowFriendDecorations") !== "false";
+  const channelAccentRaw = String(form.get("channelAccent") ?? "").trim();
+  const channelAccent = /^#[0-9a-fA-F]{6}$/.test(channelAccentRaw) ? channelAccentRaw.toLowerCase() : "";
 
   const theme = sanitizeTheme(JSON.parse(String(form.get("theme") ?? "null")) as Theme);
 
@@ -47,6 +53,13 @@ export async function POST(request: Request) {
     customization = sanitizeCustomization(JSON.parse(String(form.get("customization") ?? "null")));
   } catch {
     customization = sanitizeCustomization(null);
+  }
+
+  let widgets: ProfileWidgets = sanitizeWidgets(null);
+  try {
+    widgets = sanitizeWidgets(JSON.parse(String(form.get("widgets") ?? "null")));
+  } catch {
+    widgets = sanitizeWidgets(null);
   }
 
   let badges: string[] = [];
@@ -60,6 +73,16 @@ export async function POST(request: Request) {
     badges = [];
   }
 
+  let customReactions: string[] = [];
+  try {
+    const parsed = JSON.parse(String(form.get("customReactions") ?? "[]"));
+    if (Array.isArray(parsed)) {
+      customReactions = [...new Set(parsed.map((e) => String(e ?? "").trim().slice(0, 8)).filter(Boolean))].slice(0, 8);
+    }
+  } catch {
+    customReactions = [];
+  }
+
   let pinnedPostId: string | null = null;
   const rawPinned = String(form.get("pinnedPostId") ?? "").trim();
   if (rawPinned) {
@@ -70,16 +93,21 @@ export async function POST(request: Request) {
     if (check[0]) pinnedPostId = check[0].id;
   }
 
-  let sections = DEFAULT_SECTIONS;
+  let featuredPostId: string | null = null;
+  const rawFeatured = String(form.get("featuredPostId") ?? "").trim();
+  if (rawFeatured) {
+    const check = await sql<{ id: string }>(
+      "select id from posts where id = $1 and author_id = $2 and status = 'published'",
+      [rawFeatured, user.id],
+    );
+    if (check[0]) featuredPostId = check[0].id;
+  }
+
+  let sections = mergeSections(null);
   try {
-    const parsed = JSON.parse(String(form.get("sections") ?? "null"));
-    if (Array.isArray(parsed)) {
-      sections = parsed
-        .filter((item) => item && typeof item.id === "string")
-        .map((item) => ({ id: String(item.id), label: String(item.label ?? item.id), visible: item.visible !== false }));
-    }
+    sections = mergeSections(JSON.parse(String(form.get("sections") ?? "null")));
   } catch {
-    sections = DEFAULT_SECTIONS;
+    sections = mergeSections(null);
   }
 
   let savedStyles: Theme[] = [];
@@ -105,30 +133,35 @@ export async function POST(request: Request) {
     // ignore
   }
 
-  async function saveFile(
-    field: string,
-    slot: "avatar_media_id" | "banner_media_id" | "song_media_id" | "background_media_id",
-  ) {
-    const file = form.get(field);
-    if (!(file instanceof File) || file.size === 0) return;
+  let playlistMediaIds: string[] = [];
+  try {
+    const parsed = JSON.parse(String(form.get("playlistMediaIds") ?? "[]"));
+    if (Array.isArray(parsed)) {
+      playlistMediaIds = parsed.filter((id): id is string => typeof id === "string" && id.length > 10).slice(0, 12);
+    }
+  } catch {
+    playlistMediaIds = [];
+  }
+
+  async function saveSingleFile(
+    file: File,
+    kindRule: "audio" | "image" | "video" | "image-or-video",
+  ): Promise<string> {
     const upload = await prepareUpload(file);
-    const classified = upload;
-    if (slot === "song_media_id" && classified.kind !== "audio") throw new UploadError("Profile songs need an audio file.");
-    if (slot === "banner_media_id" && classified.kind !== "image" && classified.kind !== "video") {
-      throw new UploadError("Banners need an image or video file.");
+    if (kindRule === "audio" && upload.kind !== "audio") throw new UploadError("Audio files only.");
+    if (kindRule === "image" && upload.kind !== "image") throw new UploadError("Image files only.");
+    if (kindRule === "video" && upload.kind !== "video") throw new UploadError("Video files only.");
+    if (kindRule === "image-or-video" && upload.kind !== "image" && upload.kind !== "video") {
+      throw new UploadError("Image or video files only.");
     }
-    if ((slot === "avatar_media_id" || slot === "background_media_id") && classified.kind !== "image") {
-      throw new UploadError("Pictures need an image file.");
-    }
-    const bytes = upload.bytes;
-    const room = await uploadRoom(user.id, bytes.length);
+    const room = await uploadRoom(user.id, upload.bytes.length);
     if (room) throw new UploadError(room);
     const decision = await safeModerateUpload({
       body: displayName + " " + bio,
       filename: upload.filename,
-      mime: classified.mime,
-      kind: classified.kind,
-      bytes,
+      mime: upload.mime,
+      kind: upload.kind,
+      bytes: upload.bytes,
       declaredOriginal: form.get("declaredOriginal") === "true",
       declaredRights: form.get("declaredRights") === "true",
     });
@@ -139,23 +172,42 @@ export async function POST(request: Request) {
     await sql(
       `insert into media (id, owner_id, kind, mime, filename, bytes, byte_size, allow_download)
        values ($1,$2,$3,$4,$5,$6,$7,false)`,
-      [id, user.id, classified.kind, classified.mime, upload.filename.slice(-120), bytes, bytes.length],
+      [id, user.id, upload.kind, upload.mime, upload.filename.slice(-120), upload.bytes, upload.bytes.length],
     );
-    await sql(`update profiles set ${slot} = $2 where user_id = $1`, [user.id, id]);
     if (decision.queue) {
       await sql(
         `insert into moderation_items (id, media_id, author_id, kind, reason, check_one, check_two, status)
          values ($1,$2,$3,$4,$5,$6,$7,'flagged')`,
-        [crypto.randomUUID(), id, user.id, classified.kind, decision.reason, decision.checkOne, decision.checkTwo],
+        [crypto.randomUUID(), id, user.id, upload.kind, decision.reason, decision.checkOne, decision.checkTwo],
       );
     }
+    return id;
+  }
+
+  async function saveSlot(
+    field: string,
+    slot: "avatar_media_id" | "banner_media_id" | "song_media_id" | "background_media_id" | "trailer_media_id",
+    rule: "audio" | "image" | "video" | "image-or-video",
+  ) {
+    const file = form.get(field);
+    if (!(file instanceof File) || file.size === 0) return;
+    const id = await saveSingleFile(file, rule);
+    await sql(`update profiles set ${slot} = $2 where user_id = $1`, [user.id, id]);
   }
 
   try {
-    await saveFile("avatar", "avatar_media_id");
-    await saveFile("banner", "banner_media_id");
-    await saveFile("song", "song_media_id");
-    await saveFile("backgroundImage", "background_media_id");
+    await saveSlot("avatar", "avatar_media_id", "image");
+    await saveSlot("banner", "banner_media_id", "image-or-video");
+    await saveSlot("song", "song_media_id", "audio");
+    await saveSlot("backgroundImage", "background_media_id", "image");
+    await saveSlot("trailer", "trailer_media_id", "video");
+
+    const playlistUploads = form.getAll("playlistTracks").filter((f): f is File => f instanceof File && f.size > 0);
+    for (const track of playlistUploads.slice(0, 6)) {
+      const id = await saveSingleFile(track, "audio");
+      playlistMediaIds.push(id);
+    }
+    playlistMediaIds = [...new Set(playlistMediaIds)].slice(0, 12);
   } catch (error) {
     if (error instanceof UploadError) return bad(error.message);
     console.error("Profile upload failed", error instanceof Error ? error.message : "unknown error");
@@ -165,13 +217,18 @@ export async function POST(request: Request) {
   if (form.get("clearBackgroundImage") === "true") {
     await sql("update profiles set background_media_id = null where user_id = $1", [user.id]);
   }
+  if (form.get("clearTrailer") === "true") {
+    await sql("update profiles set trailer_media_id = null where user_id = $1", [user.id]);
+  }
 
   await sql("update users set display_name = $2, bio = $3 where id = $1", [user.id, displayName, bio]);
   await sql(
     `update profiles
      set ticker_text = $2, ticker_speed = $3, ticker_color = $4, ticker_font = $5, theme = $6::jsonb,
          saved_styles = $7::jsonb, apply_theme_to_app = $8, sections = $9::jsonb, top_friend_ids = $10::jsonb,
-         layout = $11, allow_friend_decorations = $12, pinned_post_id = $13, badges = $14::jsonb, customization = $15::jsonb
+         layout = $11, allow_friend_decorations = $12, pinned_post_id = $13, badges = $14::jsonb, customization = $15::jsonb,
+         featured_post_id = $16, channel_accent = $17, playlist_media_ids = $18::jsonb, custom_reactions = $19::jsonb,
+         widgets = $20::jsonb
      where user_id = $1`,
     [
       user.id,
@@ -189,6 +246,11 @@ export async function POST(request: Request) {
       pinnedPostId,
       JSON.stringify(badges),
       JSON.stringify(customization),
+      featuredPostId,
+      channelAccent,
+      JSON.stringify(playlistMediaIds),
+      JSON.stringify(customReactions),
+      JSON.stringify(widgets),
     ],
   );
   return json({ ok: true });

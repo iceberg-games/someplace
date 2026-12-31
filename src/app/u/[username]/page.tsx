@@ -6,13 +6,18 @@ import { useEffect, useState } from "react";
 import { CursorEffects } from "@/components/CursorEffects";
 import { PostCard, type Post } from "@/components/PostCard";
 import { Shell } from "@/components/Shell";
+import { formatCount } from "@/lib/categories";
 import { api, applyTheme } from "@/lib/client";
 import {
-  CURATED_STYLES,
+  DEFAULT_CUSTOMIZATION,
+  DEFAULT_WIDGETS,
   FRIEND_STICKERS,
   PROFILE_BADGES,
+  mergeSections,
   themeCss,
   type ProfileCustomization,
+  type ProfileSection,
+  type ProfileWidgets,
   type Theme,
 } from "@/lib/theme";
 
@@ -23,7 +28,7 @@ type Decoration = {
   themeJson: Theme | null;
   status: "pending" | "approved" | "rejected";
   createdAt: string;
-  author: { id: string; username: string; displayName: string; avatarId: string | null };
+  author: { username: string; displayName: string; avatarId: string | null };
 };
 
 type Profile = {
@@ -32,17 +37,25 @@ type Profile = {
   displayName: string;
   bio: string;
   isSample: boolean;
-  isOwner: boolean;
-  isAdmin: boolean;
-  isFoundingMember: boolean;
-  invitedBy: { username: string; displayName: string } | null;
-  visitCount: number;
-  blocked: boolean;
+  isOwner?: boolean;
+  isAdmin?: boolean;
+  isFoundingMember?: boolean;
+  memberNumber?: number | null;
+  visitCount?: number;
+  totalViews?: number;
+  visitStreak?: number;
+  uploadStreak?: number;
+  earnedBadges?: { id: string; emoji: string; label: string }[];
   avatarId: string | null;
   bannerId: string | null;
   bannerKind: string | null;
   songId: string | null;
   backgroundMediaId: string | null;
+  trailerId: string | null;
+  featuredPostId: string | null;
+  channelAccent: string;
+  playlistTracks: { id: string; filename: string }[];
+  widgets: ProfileWidgets;
   tickerText: string;
   tickerSpeed: number;
   tickerColor: string;
@@ -52,69 +65,87 @@ type Profile = {
   badges: string[];
   pinnedPostId: string | null;
   allowFriendDecorations: boolean;
-  sections: { id: string; label: string; visible: boolean }[];
+  sections: ProfileSection[];
   topFriends: { username: string; displayName: string; avatarId: string | null }[];
   followerCount: number;
   followingCount: number;
   friendsCount: number;
+  subscriberCount: number;
   following: boolean;
+  subscribed: boolean;
+  blocked: boolean;
   friendship: { status: "none" | "outgoing" | "incoming" | "friends"; requestId: string | null };
   decorations: Decoration[];
+  playlists: { id: string; title: string; itemCount: number; coverMediaId: string | null }[];
   posts: Post[];
 };
 
 export default function ProfilePage() {
   const { username } = useParams<{ username: string }>();
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [me, setMe] = useState<{ id: string; username: string; isAdmin: boolean } | null>(null);
-  const [report, setReport] = useState("");
+  const [me, setMe] = useState<{ username: string; isAdmin: boolean } | null>(null);
   const [note, setNote] = useState("");
   const [wallNote, setWallNote] = useState("");
-  const [suggestThemeId, setSuggestThemeId] = useState(CURATED_STYLES[5].id);
-  const [copied, setCopied] = useState(false);
+  const [showDecorate, setShowDecorate] = useState(false);
+  const [trackIdx, setTrackIdx] = useState(0);
+  const [clockText, setClockText] = useState("");
 
   const load = () =>
-    api(`/api/users/${username}`).then((data) => {
-      setProfile(data.profile);
-      applyTheme(themeCss(data.profile.theme, data.profile.customization));
-    });
+    api(`/api/users/${username}`)
+      .then((data) => {
+        const p = data.profile as Profile;
+        setProfile(p);
+        const css = themeCss(
+          p.channelAccent ? { ...p.theme, accent: p.channelAccent, button: p.channelAccent } : p.theme,
+          p.customization,
+        );
+        applyTheme(css);
+        document.documentElement.dataset.btnStyle = p.customization?.buttonStyle ?? "pill";
+      })
+      .catch(() => setProfile(null));
 
   useEffect(() => {
     load();
     api("/api/me").then((d) => setMe(d.user)).catch(() => {});
   }, [username]);
 
-  if (!profile) return <Shell><p className="muted">Loading</p></Shell>;
+  useEffect(() => {
+    const update = () => setClockText(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+    update();
+    const timer = setInterval(update, 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
-  const isMine = me?.username === profile.username;
-  const isFriend = profile.friendship.status === "friends";
-  const pendingDecorations = profile.decorations.filter((d) => d.status === "pending");
-  const approvedStickers = profile.decorations.filter((d) => d.status === "approved" && d.kind === "sticker");
-  const approvedNotes = profile.decorations.filter((d) => d.status === "approved" && d.kind === "note");
+  if (!profile) return <Shell><p className="muted">Loading channel...</p></Shell>;
 
-  const tickerClasses = [
-    "ticker",
-    profile.tickerFont === "pixel" ? "pixel" : "",
-    profile.tickerFont === "plex" ? "mono" : "",
-    profile.customization.tickerDirection === "right" ? "dir-right" : "",
-    profile.customization.tickerEffect !== "scroll" ? `fx-${profile.customization.tickerEffect}` : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const isMe = me?.username === profile.username;
+  const custom = { ...DEFAULT_CUSTOMIZATION, ...(profile.customization ?? {}) };
+  const widgets = { ...DEFAULT_WIDGETS, ...(profile.widgets ?? {}) };
+  const sections = mergeSections(profile.sections);
+  const approvedDecs = profile.decorations.filter((d) => d.status === "approved");
+  const stickers = approvedDecs.filter((d) => d.kind === "sticker");
+  const notes = approvedDecs.filter((d) => d.kind === "note");
+  const featuredPost = profile.featuredPostId ? profile.posts.find((p) => p.id === profile.featuredPostId) : null;
+  const communityPosts = profile.posts.filter((p) => p.postType === "poll" || p.postType === "community");
+  const allTracks = [
+    ...(profile.songId ? [{ id: profile.songId, filename: "Channel Theme Song" }] : []),
+    ...(profile.playlistTracks ?? []),
+  ];
+  const currentTrack = allTracks[trackIdx % Math.max(1, allTracks.length)];
 
   const surfaceStyle: React.CSSProperties = profile.backgroundMediaId
     ? {
-        backgroundImage: `linear-gradient(color-mix(in srgb, var(--bg) 72%, transparent), color-mix(in srgb, var(--bg) 82%, transparent)), url(/api/media/${profile.backgroundMediaId})`,
+        backgroundImage: `linear-gradient(color-mix(in srgb, var(--bg) 70%, transparent), color-mix(in srgb, var(--bg) 82%, transparent)), url(/api/media/${profile.backgroundMediaId})`,
       }
     : {};
 
   return (
     <Shell>
-      <CursorEffects effect={profile.customization.cursorEffect} />
+      <CursorEffects effect={custom.cursorEffect} />
       <div
         className="profile-surface stack"
-        data-card-style={profile.customization.cardStyle}
-        data-bg-pattern={profile.backgroundMediaId ? "none" : profile.customization.bgPattern}
+        data-bg-pattern={custom.bgPattern}
+        data-card-style={custom.cardStyle}
         style={surfaceStyle}
       >
         {profile.bannerId ? (
@@ -123,497 +154,323 @@ export default function ProfilePage() {
           ) : (
             <img className="banner" src={`/api/media/${profile.bannerId}`} alt="" />
           )
-        ) : (
-          <div className="banner" />
-        )}
-
-        <div className="row" style={{ justifyContent: "space-between" }}>
-          <div className="row">
-            {profile.avatarId ? <img className="avatar-lg" src={`/api/media/${profile.avatarId}`} alt="" /> : <div className="avatar-lg" />}
-            <div>
-              <div className="row" style={{ gap: 6 }}>
-                <h2>{profile.displayName}</h2>
-                {profile.isOwner ? <span className="badge founding">👑 Owner</span> : null}
-                {profile.isFoundingMember ? <span className="badge founding">⭐ Founding Member</span> : null}
-                {profile.isSample ? <span className="sample">Sample</span> : null}
-              </div>
-              <div className="muted">
-                @{profile.username} · {profile.visitCount} profile views
-                {profile.invitedBy ? (
-                  <> · Invited by <Link href={`/u/${profile.invitedBy.username}`} style={{ textDecoration: "underline" }}>@{profile.invitedBy.username}</Link></>
-                ) : null}
-              </div>
-            </div>
-          </div>
-          <div className="row">
-            <button
-              className="btn sm"
-              type="button"
-              onClick={() => {
-                navigator.clipboard?.writeText(window.location.href);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-              }}
-            >
-              {copied ? "Link copied!" : "Share profile"}
-            </button>
-            {isMine ? <Link className="btn primary sm" href="/studio">Edit style</Link> : null}
-          </div>
-        </div>
-
-        {profile.badges.length > 0 ? (
-          <div className="row">
-            {profile.badges.map((id) => {
-              const b = PROFILE_BADGES.find((item) => item.id === id);
-              if (!b) return null;
-              return <span key={id} className="badge">{b.emoji} {b.label}</span>;
-            })}
-          </div>
         ) : null}
 
-        <div className="row">
-          <span><strong>{profile.friendsCount}</strong> friends</span>
-          <span><strong>{profile.followerCount}</strong> followers</span>
-          <span><strong>{profile.followingCount}</strong> following</span>
-          {!isMine ? (
-            <>
-              {profile.friendship.status === "none" ? (
-                <button
-                  className="btn primary sm"
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      await api("/api/friends", {
-                        method: "POST",
-                        headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ action: "request", username: profile.username }),
-                      });
-                      setNote("Friend request sent! They need to accept it first.");
-                      load();
-                    } catch (err) {
-                      setNote(err instanceof Error ? err.message : "Sign in to add friends.");
-                    }
-                  }}
-                >
-                  Add friend
-                </button>
-              ) : null}
-              {profile.friendship.status === "outgoing" ? (
-                <button
-                  className="btn sm"
-                  type="button"
-                  onClick={async () => {
-                    await api("/api/friends", {
-                      method: "POST",
-                      headers: { "content-type": "application/json" },
-                      body: JSON.stringify({ action: "cancel", requestId: profile.friendship.requestId }),
-                    });
-                    setNote("Friend request canceled.");
-                    load();
-                  }}
-                >
-                  Request sent (Cancel)
-                </button>
-              ) : null}
-              {profile.friendship.status === "incoming" ? (
-                <>
-                  <button
-                    className="btn primary sm"
-                    type="button"
-                    onClick={async () => {
-                      await api("/api/friends", {
-                        method: "POST",
-                        headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ action: "accept", requestId: profile.friendship.requestId }),
-                      });
-                      setNote("Friend request accepted! You can now chat and decorate each other's profiles.");
-                      load();
-                    }}
-                  >
-                    Accept friend
-                  </button>
-                  <button
-                    className="btn sm"
-                    type="button"
-                    onClick={async () => {
-                      await api("/api/friends", {
-                        method: "POST",
-                        headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ action: "decline", requestId: profile.friendship.requestId }),
-                      });
-                      load();
-                    }}
-                  >
-                    Decline
-                  </button>
-                </>
-              ) : null}
-              {profile.friendship.status === "friends" ? (
-                <>
-                  <Link className="btn primary sm" href={`/chat?with=${encodeURIComponent(profile.username)}`}>
-                    Chat
-                  </Link>
-                  <button
-                    className="btn sm"
-                    type="button"
-                    onClick={async () => {
-                      await api("/api/friends", {
-                        method: "POST",
-                        headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ action: "unfriend", username: profile.username }),
-                      });
-                      setNote("Unfriended.");
-                      load();
-                    }}
-                  >
-                    Unfriend
-                  </button>
-                </>
-              ) : null}
-
-              <button
-                className="btn sm"
-                type="button"
-                onClick={async () => {
-                  await api("/api/follow", {
-                    method: "POST",
-                    headers: { "content-type": "application/json" },
-                    body: JSON.stringify({ username: profile.username }),
-                  });
-                  load();
-                }}
-              >
-                {profile.following ? "Following" : "Follow"}
-              </button>
-
-              <button
-                className="btn sm"
-                type="button"
-                onClick={async () => {
-                  try {
-                    await api("/api/block", {
-                      method: "POST",
-                      headers: { "content-type": "application/json" },
-                      body: JSON.stringify({ username: profile.username, blocked: !profile.blocked }),
-                    });
-                    setNote(profile.blocked ? "Unblocked." : "Blocked. Their posts and chats are hidden.");
-                    load();
-                  } catch (error) {
-                    setNote(error instanceof Error ? error.message : "Something went wrong");
-                  }
-                }}
-              >
-                {profile.blocked ? "Unblock" : "Block"}
-              </button>
-
-              {me?.isAdmin && !profile.isOwner ? (
-                <>
-                  <button
-                    className="btn sm danger-btn"
-                    type="button"
-                    onClick={async () => {
-                      await api("/api/admin", {
-                        method: "POST",
-                        headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ action: "clear-profile", username: profile.username }),
-                      });
-                      setNote("Profile content cleared by admin.");
-                      load();
-                    }}
-                  >
-                    Clear profile (Admin)
-                  </button>
-                  <button
-                    className="btn sm danger-btn"
-                    type="button"
-                    onClick={async () => {
-                      await api("/api/admin", {
-                        method: "POST",
-                        headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ action: "ban-user", username: profile.username, reason: "Banned from profile" }),
-                      });
-                      setNote("User banned.");
-                      load();
-                    }}
-                  >
-                    Ban user (Admin)
-                  </button>
-                </>
-              ) : null}
-            </>
-          ) : null}
-        </div>
-
-        {note ? <p className="notice">{note}</p> : null}
-        {profile.blocked ? <p className="notice">You blocked this account. Their posts stay hidden until you unblock them.</p> : null}
-
-        {isMine && pendingDecorations.length > 0 ? (
-          <div className="card stack">
-            <strong>Pending decorations from your friends ({pendingDecorations.length})</strong>
-            {pendingDecorations.map((dec) => (
-              <div key={dec.id} className="row" style={{ justifyContent: "space-between" }}>
-                <span>
-                  <strong>@{dec.author.username}</strong> ({dec.kind}): {dec.content}
-                </span>
-                <div className="row">
-                  {dec.kind === "theme" ? (
-                    <button
-                      className="btn primary sm"
-                      type="button"
-                      onClick={async () => {
-                        await api("/api/decorations", {
-                          method: "PATCH",
-                          headers: { "content-type": "application/json" },
-                          body: JSON.stringify({ id: dec.id, action: "apply-theme" }),
-                        });
-                        setNote("Applied your friend's theme!");
-                        load();
-                      }}
-                    >
-                      Approve & Apply
-                    </button>
-                  ) : (
-                    <button
-                      className="btn primary sm"
-                      type="button"
-                      onClick={async () => {
-                        await api("/api/decorations", {
-                          method: "PATCH",
-                          headers: { "content-type": "application/json" },
-                          body: JSON.stringify({ id: dec.id, action: "approve" }),
-                        });
-                        load();
-                      }}
-                    >
-                      Approve
-                    </button>
-                  )}
-                  <button
-                    className="btn sm"
-                    type="button"
-                    onClick={async () => {
-                      await api("/api/decorations", {
-                        method: "PATCH",
-                        headers: { "content-type": "application/json" },
-                        body: JSON.stringify({ id: dec.id, action: "remove" }),
-                      });
-                      load();
-                    }}
-                  >
-                    Remove
-                  </button>
+        <div className="card stack">
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+            <div className="row" style={{ alignItems: "center" }}>
+              <div className={`avatar-wrap frame-${custom.avatarFrame}`}>
+                {profile.avatarId ? (
+                  <img className="avatar-lg" src={`/api/media/${profile.avatarId}`} alt="" />
+                ) : (
+                  <div className="avatar-lg" />
+                )}
+              </div>
+              <div>
+                <h2 className={custom.nameEffect !== "none" ? `name-${custom.nameEffect}` : ""}>
+                  {profile.displayName}
+                </h2>
+                <div className="muted">@{profile.username}</div>
+                <div className="row" style={{ marginTop: 4, gap: 6 }}>
+                  {profile.isOwner ? <span className="badge founding">👑 Owner</span> : null}
+                  {profile.isFoundingMember ? <span className="badge founding">Founding #{profile.memberNumber}</span> : null}
+                  {profile.isSample ? <span className="sample">Sample</span> : null}
+                  {profile.badges.map((bid) => {
+                    const b = PROFILE_BADGES.find((x) => x.id === bid);
+                    return b ? <span key={bid} className="badge">{b.emoji} {b.label}</span> : null;
+                  })}
+                  {(profile.earnedBadges ?? []).map((eb) => (
+                    <span key={eb.id} className="badge">{eb.emoji} {eb.label}</span>
+                  ))}
                 </div>
               </div>
-            ))}
-          </div>
-        ) : null}
+            </div>
 
-        {isFriend && !isMine && profile.allowFriendDecorations ? (
-          <div className="card stack">
-            <h3>Decorate @{profile.username}&apos;s profile</h3>
-            <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-              They approve each sticker, wall note, or suggested theme before it appears.
-            </p>
-            <div>
-              <strong style={{ fontSize: 13 }}>Drop a sticker:</strong>
-              <div className="row" style={{ marginTop: 6 }}>
+            <div className="row" style={{ gap: 6 }}>
+              {isMe ? (
+                <>
+                  <Link className="btn sm primary" href="/studio">Customize Channel</Link>
+                  <Link className="btn sm" href="/analytics">Analytics</Link>
+                </>
+              ) : me ? (
+                <>
+                  <button
+                    className={`btn sm${profile.subscribed ? "" : " primary"}`}
+                    type="button"
+                    onClick={async () => {
+                      const d = await api("/api/subscribe", {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ username: profile.username }),
+                      });
+                      setProfile((prev) => prev ? { ...prev, subscribed: d.subscribed, subscriberCount: d.subscriberCount } : prev);
+                    }}
+                  >
+                    {profile.subscribed ? "Subscribed ✓" : "Subscribe"}
+                  </button>
+                  {profile.friendship.status === "friends" ? (
+                    <Link className="btn sm" href={`/chat?with=${encodeURIComponent(profile.username)}`}>Chat</Link>
+                  ) : profile.friendship.status === "none" ? (
+                    <button
+                      className="btn sm"
+                      type="button"
+                      onClick={async () => {
+                        await api("/api/friends", {
+                          method: "POST",
+                          headers: { "content-type": "application/json" },
+                          body: JSON.stringify({ action: "request", username: profile.username }),
+                        });
+                        setNote("Friend request sent!");
+                        load();
+                      }}
+                    >
+                      Add friend
+                    </button>
+                  ) : null}
+                  {profile.allowFriendDecorations ? (
+                    <button className="btn sm" type="button" onClick={() => setShowDecorate((s) => !s)}>
+                      ✨ Decorate
+                    </button>
+                  ) : null}
+                  <button
+                    className="btn sm"
+                    type="button"
+                    onClick={async () => {
+                      await api("/api/block", {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({ username: profile.username }),
+                      });
+                      load();
+                    }}
+                  >
+                    {profile.blocked ? "Unblock" : "Block"}
+                  </button>
+                </>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="muted" style={{ fontSize: 13 }}>
+            {formatCount(profile.subscriberCount)} subscribers · {formatCount(profile.totalViews ?? 0)} views · {profile.friendsCount} friends · {profile.visitCount ?? 0} visits
+          </div>
+          {note ? <p className="notice" style={{ margin: 0 }}>{note}</p> : null}
+
+          {showDecorate ? (
+            <div className="card stack" style={{ background: "var(--bg)" }}>
+              <strong>Decorate @{profile.username}&apos;s profile</strong>
+              <div className="row">
                 {FRIEND_STICKERS.map((sticker) => (
                   <button
                     key={sticker}
+                    className="btn sm"
                     type="button"
-                    className="react-pill"
                     onClick={async () => {
                       await api("/api/decorations", {
                         method: "POST",
                         headers: { "content-type": "application/json" },
                         body: JSON.stringify({ username: profile.username, kind: "sticker", content: sticker }),
                       });
-                      setNote(`Sent ${sticker} sticker to @${profile.username} for approval!`);
+                      setNote("Sticker sent!");
+                      setShowDecorate(false);
+                      load();
                     }}
                   >
                     {sticker}
                   </button>
                 ))}
               </div>
-            </div>
-            <form
-              className="row"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                if (!wallNote.trim()) return;
-                try {
+              <form
+                className="row"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!wallNote.trim()) return;
                   await api("/api/decorations", {
                     method: "POST",
                     headers: { "content-type": "application/json" },
-                    body: JSON.stringify({ username: profile.username, kind: "note", content: wallNote }),
+                    body: JSON.stringify({ username: profile.username, kind: "note", content: wallNote.trim() }),
                   });
                   setWallNote("");
-                  setNote("Wall note sent for approval!");
-                } catch (err) {
-                  setNote(err instanceof Error ? err.message : "Could not send note.");
-                }
-              }}
-            >
-              <input value={wallNote} onChange={(e) => setWallNote(e.target.value)} placeholder="Leave a short wall note..." maxLength={200} />
-              <button className="btn sm primary" type="submit">Send note</button>
-            </form>
-            <div className="row">
-              <select value={suggestThemeId} onChange={(e) => setSuggestThemeId(e.target.value)} style={{ flex: 1 }}>
-                {CURATED_STYLES.map((style) => (
-                  <option key={style.id} value={style.id}>Suggest theme: {style.name}</option>
-                ))}
-              </select>
-              <button
-                className="btn sm"
-                type="button"
-                onClick={async () => {
-                  const chosen = CURATED_STYLES.find((s) => s.id === suggestThemeId) ?? CURATED_STYLES[0];
-                  await api("/api/decorations", {
-                    method: "POST",
-                    headers: { "content-type": "application/json" },
-                    body: JSON.stringify({
-                      username: profile.username,
-                      kind: "theme",
-                      content: `Try the ${chosen.name} theme!`,
-                      theme: chosen,
-                    }),
-                  });
-                  setNote(`Suggested ${chosen.name} theme to @${profile.username}!`);
+                  setNote("Guestbook note posted!");
+                  setShowDecorate(false);
+                  load();
                 }}
               >
-                Suggest theme
-              </button>
+                <input value={wallNote} onChange={(e) => setWallNote(e.target.value)} placeholder="Leave a guestbook note..." style={{ flex: 1 }} />
+                <button className="btn sm primary" type="submit">Post</button>
+              </form>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
 
-        {profile.sections.filter((item) => item.visible).map((item) => {
-          if (item.id === "ticker" && profile.tickerText) {
-            return (
-              <div
-                key={item.id}
-                className={tickerClasses}
-                style={{ color: profile.tickerColor || undefined, ["--ticker-speed" as string]: `${profile.tickerSpeed}s` }}
-              >
-                <span>{profile.tickerText}   ·   {profile.tickerText}</span>
-              </div>
-            );
-          }
-          if (item.id === "bio" && profile.bio) return <p key={item.id} className="card" style={{ margin: 0 }}>{profile.bio}</p>;
-          if (item.id === "song" && profile.songId) {
-            return (
-              <div key={item.id} className="card stack">
-                <strong>🎵 Profile song</strong>
-                <audio src={`/api/media/${profile.songId}`} controls />
-              </div>
-            );
-          }
-          if (item.id === "friends" && profile.topFriends.length) {
-            return (
-              <div key={item.id} className="card stack">
-                <h3>Top friends</h3>
-                <div className="friends">
-                  {profile.topFriends.map((friend) => (
-                    <Link key={friend.username} className="friend stack" href={`/u/${friend.username}`}>
-                      {friend.avatarId ? <img className="avatar" style={{ margin: "0 auto" }} src={`/api/media/${friend.avatarId}`} alt="" /> : <div className="avatar" style={{ margin: "0 auto" }} />}
-                      <span>{friend.displayName}</span>
-                    </Link>
-                  ))}
+        {sections
+          .filter((s) => s.visible)
+          .map((sec) => {
+            if (sec.id === "ticker" && profile.tickerText) {
+              return (
+                <div
+                  key={sec.id}
+                  className={`ticker fx-${custom.tickerEffect}${custom.tickerDirection === "right" ? " dir-right" : ""} ${profile.tickerFont}`}
+                  style={{ ["--ticker-speed" as string]: `${profile.tickerSpeed}s`, color: profile.tickerColor || undefined }}
+                >
+                  <span>{profile.tickerText} &nbsp; ★ &nbsp; {profile.tickerText} &nbsp; ★ &nbsp;</span>
                 </div>
-              </div>
-            );
-          }
-          if (item.id === "wall" && (approvedStickers.length > 0 || approvedNotes.length > 0)) {
-            return (
-              <div key={item.id} className="card stack">
-                <h3>Friend stickers & wall</h3>
-                {approvedStickers.length > 0 ? (
-                  <div className="sticker-tray">
-                    {approvedStickers.map((s) => (
-                      <span key={s.id} className="sticker-chip">
-                        {s.content}
-                        <small>@{s.author.username}</small>
-                        {isMine || me?.isAdmin ? (
-                          <button
-                            type="button"
-                            className="btn sm"
-                            style={{ padding: "1px 6px", fontSize: 11 }}
-                            onClick={async () => {
-                              await api("/api/decorations", {
-                                method: "PATCH",
-                                headers: { "content-type": "application/json" },
-                                body: JSON.stringify({ id: s.id, action: "remove" }),
-                              });
-                              load();
-                            }}
-                          >
-                            ×
-                          </button>
-                        ) : null}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-                {approvedNotes.map((n) => (
-                  <div key={n.id} className="row" style={{ justifyContent: "space-between", padding: "8px 0", borderTop: "1px solid var(--border)" }}>
-                    <div>
-                      <Link href={`/u/${n.author.username}`}><strong>@{n.author.username}</strong></Link>: {n.content}
+              );
+            }
+
+            if (sec.id === "widgets") {
+              const hasAny = widgets.showClock || widgets.moodText || widgets.nowPlaying || widgets.showCounters;
+              if (!hasAny) return null;
+              return (
+                <div key={sec.id} className="widget-grid">
+                  {widgets.moodText ? (
+                    <div className="widget-box">
+                      <div className="muted" style={{ fontSize: 11 }}>MOOD</div>
+                      <strong>{widgets.moodEmoji} {widgets.moodText}</strong>
                     </div>
-                    {isMine || me?.isAdmin ? (
-                      <button
-                        type="button"
-                        className="btn sm"
-                        onClick={async () => {
-                          await api("/api/decorations", {
-                            method: "PATCH",
-                            headers: { "content-type": "application/json" },
-                            body: JSON.stringify({ id: n.id, action: "remove" }),
-                          });
-                          load();
-                        }}
-                      >
-                        Remove
-                      </button>
+                  ) : null}
+                  {widgets.nowPlaying ? (
+                    <div className="widget-box">
+                      <div className="muted" style={{ fontSize: 11 }}>NOW PLAYING</div>
+                      <strong>🎵 {widgets.nowPlaying}</strong>
+                    </div>
+                  ) : null}
+                  {widgets.showClock ? (
+                    <div className="widget-box">
+                      <div className="muted" style={{ fontSize: 11 }}>{widgets.clockLabel.toUpperCase()}</div>
+                      <strong>🕒 {clockText}</strong>
+                    </div>
+                  ) : null}
+                  {widgets.showCounters ? (
+                    <div className="widget-box">
+                      <div className="muted" style={{ fontSize: 11 }}>STREAKS</div>
+                      <strong>🔥 {profile.visitStreak ?? 0}d visit · ⚡ {profile.uploadStreak ?? 0}d upload</strong>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            }
+
+            if (sec.id === "trailer" && profile.trailerId) {
+              return (
+                <div key={sec.id} className="card stack">
+                  <h3>Channel Trailer</h3>
+                  <video className="media" src={`/api/media/${profile.trailerId}`} controls playsInline />
+                </div>
+              );
+            }
+
+            if (sec.id === "featured" && featuredPost) {
+              return (
+                <div key={sec.id} className="stack">
+                  <h3 style={{ paddingLeft: 4 }}>Featured Video</h3>
+                  <PostCard post={featuredPost} onChange={load} />
+                </div>
+              );
+            }
+
+            if (sec.id === "bio" && profile.bio) {
+              return (
+                <div key={sec.id} className="card stack">
+                  <h3>About</h3>
+                  <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{profile.bio}</p>
+                </div>
+              );
+            }
+
+            if (sec.id === "song" && allTracks.length > 0 && currentTrack) {
+              return (
+                <div key={sec.id} className="card stack">
+                  <div className="row" style={{ justifyContent: "space-between" }}>
+                    <strong>🎵 {currentTrack.filename} ({(trackIdx % allTracks.length) + 1}/{allTracks.length})</strong>
+                    {allTracks.length > 1 ? (
+                      <div className="row" style={{ gap: 6 }}>
+                        <button className="btn sm" type="button" onClick={() => setTrackIdx((i) => (i - 1 + allTracks.length) % allTracks.length)}>⏮ Prev</button>
+                        <button className="btn sm" type="button" onClick={() => setTrackIdx((i) => (i + 1) % allTracks.length)}>Next ⏭</button>
+                      </div>
                     ) : null}
                   </div>
-                ))}
-              </div>
-            );
-          }
-          if (item.id === "posts") {
-            return (
-              <div key={item.id} className="stack">
-                {profile.posts.map((post) => (
-                  <PostCard key={post.id} post={post} onChange={load} isPinned={post.id === profile.pinnedPostId} />
-                ))}
-              </div>
-            );
-          }
-          return null;
-        })}
+                  <audio key={currentTrack.id} src={`/api/media/${currentTrack.id}`} controls onEnded={() => { if (allTracks.length > 1) setTrackIdx((i) => (i + 1) % allTracks.length); }} />
+                </div>
+              );
+            }
 
-        {!isMine ? (
-          <form
-            className="row"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              try {
-                await api("/api/reports", {
-                  method: "POST",
-                  headers: { "content-type": "application/json" },
-                  body: JSON.stringify({ targetType: "profile", targetId: profile.id, reason: report }),
-                });
-                setReport("");
-                setNote("Report sent.");
-              } catch (error) {
-                setNote(error instanceof Error ? error.message : "Something went wrong");
-              }
-            }}
-          >
-            <input value={report} onChange={(event) => setReport(event.target.value)} placeholder="Report this profile" />
-            <button className="btn sm" type="submit">Report</button>
-          </form>
-        ) : null}
+            if (sec.id === "playlists" && profile.playlists.length > 0) {
+              return (
+                <div key={sec.id} className="card stack">
+                  <h3>Playlists</h3>
+                  <div className="row">
+                    {profile.playlists.map((pl) => (
+                      <Link key={pl.id} href="/playlists" className="badge">
+                        📺 {pl.title} ({pl.itemCount})
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              );
+            }
+
+            if (sec.id === "community" && communityPosts.length > 0) {
+              return (
+                <div key={sec.id} className="stack">
+                  <h3 style={{ paddingLeft: 4 }}>Community & Polls</h3>
+                  {communityPosts.map((p) => <PostCard key={p.id} post={p} onChange={load} />)}
+                </div>
+              );
+            }
+
+            if (sec.id === "friends" && profile.topFriends.length > 0) {
+              return (
+                <div key={sec.id} className="card stack">
+                  <h3>Top Friends</h3>
+                  <div className="friends">
+                    {profile.topFriends.map((f) => (
+                      <Link key={f.username} href={`/u/${f.username}`} className="friend stack" style={{ alignItems: "center" }}>
+                        {f.avatarId ? <img className="avatar" src={`/api/media/${f.avatarId}`} alt="" /> : <div className="avatar" />}
+                        <span>{f.displayName}</span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              );
+            }
+
+            if (sec.id === "wall" && (stickers.length > 0 || notes.length > 0)) {
+              return (
+                <div key={sec.id} className="card stack">
+                  <h3>Guestbook & Stickers</h3>
+                  {stickers.length > 0 ? (
+                    <div className="sticker-tray">
+                      {stickers.map((s) => (
+                        <span key={s.id} className="sticker-chip">{s.content} <small>@{s.author.username}</small></span>
+                      ))}
+                    </div>
+                  ) : null}
+                  {notes.map((n) => (
+                    <div key={n.id} style={{ padding: "8px 10px", background: "var(--bg)", borderRadius: 10 }}>
+                      <strong>@{n.author.username}:</strong> {n.content}
+                    </div>
+                  ))}
+                </div>
+              );
+            }
+
+            if (sec.id === "posts") {
+              return (
+                <div key={sec.id} className="stack">
+                  <h3 style={{ paddingLeft: 4 }}>Videos & Posts ({profile.posts.length})</h3>
+                  {profile.posts.length === 0 ? (
+                    <div className="card"><p className="muted" style={{ margin: 0 }}>No posts yet.</p></div>
+                  ) : null}
+                  {profile.posts.map((post) => (
+                    <PostCard key={post.id} post={post} onChange={load} isPinned={post.id === profile.pinnedPostId} />
+                  ))}
+                </div>
+              );
+            }
+
+            return null;
+          })}
       </div>
     </Shell>
   );

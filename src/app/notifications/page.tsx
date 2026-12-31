@@ -13,8 +13,19 @@ type PendingDec = {
   createdAt: string;
   author: { username: string; displayName: string; avatarId: string | null };
 };
+type ActivityNotif = {
+  id: string;
+  kind: string;
+  postId: string | null;
+  message: string;
+  read: boolean;
+  createdAt: string;
+  actorUsername: string | null;
+  actorAvatarId: string | null;
+};
 
 export default function NotificationsPage() {
+  const [activity, setActivity] = useState<ActivityNotif[]>([]);
   const [friends, setFriends] = useState<FriendItem[]>([]);
   const [incoming, setIncoming] = useState<FriendItem[]>([]);
   const [outgoing, setOutgoing] = useState<FriendItem[]>([]);
@@ -22,25 +33,84 @@ export default function NotificationsPage() {
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
 
-  const load = () =>
-    api("/api/friends")
-      .then((data) => {
-        setFriends(data.friends ?? []);
-        setIncoming(data.incoming ?? []);
-        setOutgoing(data.outgoing ?? []);
-        setDecorations(data.pendingDecorations ?? []);
+  const load = () => {
+    Promise.all([
+      api("/api/notifications").catch(() => ({ notifications: [] })),
+      api("/api/friends"),
+    ])
+      .then(([notifData, friendData]) => {
+        setActivity(notifData.notifications ?? []);
+        setFriends(friendData.friends ?? []);
+        setIncoming(friendData.incoming ?? []);
+        setOutgoing(friendData.outgoing ?? []);
+        setDecorations(friendData.pendingDecorations ?? []);
         setError("");
       })
       .catch((err) => setError(err.message));
+  };
 
   useEffect(() => { load(); }, []);
+
+  const unreadCount = activity.filter((a) => !a.read).length;
 
   return (
     <Shell>
       <div className="stack">
-        <h2>Inbox & Friends</h2>
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <h2>Inbox & Activity</h2>
+          {unreadCount > 0 ? (
+            <button
+              className="btn sm primary"
+              type="button"
+              onClick={async () => {
+                await api("/api/notifications", { method: "POST" });
+                load();
+              }}
+            >
+              Mark all read ({unreadCount})
+            </button>
+          ) : null}
+        </div>
         {error ? <p className="danger">{error}</p> : null}
         {note ? <p className="notice">{note}</p> : null}
+
+        <section className="card stack">
+          <h3>Channel & Activity Alerts ({activity.length})</h3>
+          {activity.length === 0 ? (
+            <p className="muted" style={{ margin: 0 }}>
+              New uploads from channels you subscribe to, replies, likes, and new subscribers will show up here.
+            </p>
+          ) : null}
+          {activity.map((n) => (
+            <div
+              key={n.id}
+              className="row"
+              style={{
+                justifyContent: "space-between",
+                padding: "8px 10px",
+                borderRadius: 12,
+                background: n.read ? "transparent" : "color-mix(in srgb, var(--accent) 12%, var(--bg))",
+              }}
+            >
+              <div className="row">
+                {n.actorAvatarId ? (
+                  <img className="avatar" style={{ width: 34, height: 34 }} src={`/api/media/${n.actorAvatarId}`} alt="" />
+                ) : (
+                  <div className="avatar" style={{ width: 34, height: 34 }} />
+                )}
+                <div>
+                  <div>{n.message}</div>
+                  <div className="muted" style={{ fontSize: 12 }}>{new Date(n.createdAt).toLocaleString()}</div>
+                </div>
+              </div>
+              {n.postId ? (
+                <Link className="btn sm" href={`/post/${n.postId}`}>Open</Link>
+              ) : n.actorUsername ? (
+                <Link className="btn sm" href={`/u/${n.actorUsername}`}>Channel</Link>
+              ) : null}
+            </div>
+          ))}
+        </section>
 
         <section className="card stack">
           <h3>Friend requests ({incoming.length})</h3>
@@ -94,9 +164,7 @@ export default function NotificationsPage() {
           {decorations.length === 0 ? <p className="muted">No pending stickers, wall notes, or theme suggestions.</p> : null}
           {decorations.map((dec) => (
             <div key={dec.id} className="card stack">
-              <div className="row" style={{ justifyContent: "space-between" }}>
-                <strong>@{dec.author.username} sent a {dec.kind}</strong>
-              </div>
+              <strong>@{dec.author.username} sent a {dec.kind}</strong>
               <p style={{ margin: 0 }}>{dec.content}</p>
               <div className="row">
                 {dec.kind === "theme" ? (
@@ -113,7 +181,7 @@ export default function NotificationsPage() {
                       load();
                     }}
                   >
-                    Approve & Apply Theme
+                    Apply theme
                   </button>
                 ) : (
                   <button
@@ -125,7 +193,7 @@ export default function NotificationsPage() {
                         headers: { "content-type": "application/json" },
                         body: JSON.stringify({ id: dec.id, action: "approve" }),
                       });
-                      setNote("Added to your profile!");
+                      setNote("Approved on your profile!");
                       load();
                     }}
                   >
@@ -139,12 +207,12 @@ export default function NotificationsPage() {
                     await api("/api/decorations", {
                       method: "PATCH",
                       headers: { "content-type": "application/json" },
-                      body: JSON.stringify({ id: dec.id, action: "remove" }),
+                      body: JSON.stringify({ id: dec.id, action: "reject" }),
                     });
                     load();
                   }}
                 >
-                  Remove
+                  Decline
                 </button>
               </div>
             </div>
@@ -153,61 +221,28 @@ export default function NotificationsPage() {
 
         <section className="card stack">
           <h3>Your friends ({friends.length})</h3>
-          {friends.length === 0 ? (
-            <p className="muted">
-              No friends yet. Head to <Link href="/discover" style={{ textDecoration: "underline" }}>Discover</Link> to meet people!
-            </p>
-          ) : null}
-          {friends.map((friend) => (
-            <div key={friend.id} className="row" style={{ justifyContent: "space-between" }}>
-              <Link className="row" href={`/u/${friend.username}`}>
-                {friend.avatarId ? <img className="avatar" src={`/api/media/${friend.avatarId}`} alt="" /> : <div className="avatar" />}
+          {friends.length === 0 ? <p className="muted">Add friends from Discover or anyone&apos;s channel.</p> : null}
+          {friends.map((f) => (
+            <div key={f.username} className="row" style={{ justifyContent: "space-between" }}>
+              <Link className="row" href={`/u/${f.username}`}>
+                {f.avatarId ? <img className="avatar" src={`/api/media/${f.avatarId}`} alt="" /> : <div className="avatar" />}
                 <div>
-                  <strong>{friend.displayName}</strong>
-                  <div className="muted">@{friend.username}</div>
+                  <strong>{f.displayName}</strong>
+                  <div className="muted">@{f.username}</div>
                 </div>
               </Link>
-              <div className="row">
-                <Link className="btn primary sm" href={`/chat?with=${encodeURIComponent(friend.username)}`}>Chat</Link>
-                <button
-                  className="btn sm"
-                  type="button"
-                  onClick={async () => {
-                    await api("/api/friends", {
-                      method: "POST",
-                      headers: { "content-type": "application/json" },
-                      body: JSON.stringify({ action: "unfriend", username: friend.username }),
-                    });
-                    load();
-                  }}
-                >
-                  Unfriend
-                </button>
-              </div>
+              <Link className="btn sm primary" href={`/chat?with=${encodeURIComponent(f.username)}`}>Chat</Link>
             </div>
           ))}
         </section>
 
         {outgoing.length > 0 ? (
           <section className="card stack">
-            <h3>Sent requests ({outgoing.length})</h3>
+            <h3>Sent friend requests ({outgoing.length})</h3>
             {outgoing.map((req) => (
               <div key={req.id} className="row" style={{ justifyContent: "space-between" }}>
-                <Link href={`/u/${req.username}`}>@{req.username} ({req.displayName})</Link>
-                <button
-                  className="btn sm"
-                  type="button"
-                  onClick={async () => {
-                    await api("/api/friends", {
-                      method: "POST",
-                      headers: { "content-type": "application/json" },
-                      body: JSON.stringify({ action: "cancel", requestId: req.id }),
-                    });
-                    load();
-                  }}
-                >
-                  Cancel
-                </button>
+                <Link href={`/u/${req.username}`}>@{req.username}</Link>
+                <span className="muted">Pending</span>
               </div>
             ))}
           </section>
