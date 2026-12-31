@@ -1,11 +1,16 @@
 import { sql } from "./db";
+import { computeEarnedBadges, type EarnedBadge } from "./streaks";
 import {
   DEFAULT_CUSTOMIZATION,
   DEFAULT_SECTIONS,
   DEFAULT_THEME,
+  mergeSections,
   sanitizeCustomization,
   sanitizeTheme,
+  sanitizeWidgets,
   type ProfileCustomization,
+  type ProfileSection,
+  type ProfileWidgets,
   type Theme,
 } from "./theme";
 
@@ -26,7 +31,19 @@ export type PostReaction = {
 
 export type PublicPost = {
   id: string;
+  title: string;
   body: string;
+  category: string;
+  tags: string[];
+  postType: string;
+  pollOptions: string[];
+  pollCounts: number[];
+  myPollVote: number | null;
+  thumbnailId: string | null;
+  durationSec: number | null;
+  isShort: boolean;
+  viewCount: number;
+  scheduledFor: string | null;
   status: string;
   blockMessage: string | null;
   isSample: boolean;
@@ -36,11 +53,22 @@ export type PublicPost = {
   gifSource: string | null;
   declaredOriginal: boolean;
   declaredRights: boolean;
-  author: { id: string; username: string; displayName: string; isSample: boolean; avatarId: string | null };
+  author: {
+    id: string;
+    username: string;
+    displayName: string;
+    isSample: boolean;
+    avatarId: string | null;
+    subscriberCount: number;
+    subscribed: boolean;
+    customReactions: string[];
+  };
   media: PublicMedia[];
   likeCount: number;
+  dislikeCount: number;
   commentCount: number;
   liked: boolean;
+  disliked: boolean;
   reactions: PostReaction[];
   repostOf: string | null;
   repostAuthor: string | null;
@@ -59,6 +87,17 @@ export type ProfileDecoration = {
   status: "pending" | "approved" | "rejected";
   createdAt: string;
   author: { id: string; username: string; displayName: string; avatarId: string | null };
+};
+
+export type PublicPlaylistSummary = {
+  id: string;
+  title: string;
+  description: string;
+  isWatchLater: boolean;
+  isPublic: boolean;
+  itemCount: number;
+  coverMediaId: string | null;
+  createdAt: string;
 };
 
 function mediaUrlSafe(row: {
@@ -86,6 +125,30 @@ export async function ensureProfile(userId: string): Promise<void> {
      on conflict (user_id) do nothing`,
     [userId, JSON.stringify(DEFAULT_THEME), JSON.stringify(DEFAULT_SECTIONS), JSON.stringify(DEFAULT_CUSTOMIZATION)],
   );
+}
+
+export async function ensureWatchLater(userId: string): Promise<string> {
+  const existing = await sql<{ id: string }>(
+    "select id from playlists where owner_id = $1 and is_watch_later = true limit 1",
+    [userId],
+  );
+  if (existing[0]) return existing[0].id;
+  const id = crypto.randomUUID();
+  await sql(
+    "insert into playlists (id, owner_id, title, description, is_watch_later, is_public) values ($1,$2,'Watch Later','Saved to watch later',true,false)",
+    [id, userId],
+  );
+  return id;
+}
+
+export async function publishDueScheduledPosts(): Promise<void> {
+  try {
+    await sql(
+      "update posts set status = 'published', scheduled_for = null where status = 'scheduled' and scheduled_for is not null and scheduled_for <= now()",
+    );
+  } catch {
+    // ignore
+  }
 }
 
 export async function nextMemberNumber(): Promise<number> {
@@ -149,9 +212,14 @@ export async function getProfile(
     is_banned: boolean;
     member_number: number | null;
     invited_by: string | null;
+    visit_streak: number;
+    upload_streak: number;
+    best_visit_streak: number;
     created_at: string;
   }>(
-    `select id, username, display_name, bio, is_sample, is_admin, is_owner, is_banned, member_number, invited_by, created_at
+    `select id, username, display_name, bio, is_sample, is_admin, is_owner, is_banned, member_number, invited_by,
+            coalesce(visit_streak, 0) as visit_streak, coalesce(upload_streak, 0) as upload_streak,
+            coalesce(best_visit_streak, 0) as best_visit_streak, created_at
      from users where username = $1`,
     [username],
   );
@@ -169,6 +237,12 @@ export async function getProfile(
     banner_media_id: string | null;
     song_media_id: string | null;
     background_media_id: string | null;
+    trailer_media_id: string | null;
+    featured_post_id: string | null;
+    channel_accent: string;
+    playlist_media_ids: string[];
+    custom_reactions: string[];
+    widgets: ProfileWidgets;
     ticker_text: string;
     ticker_speed: number;
     ticker_color: string;
@@ -176,7 +250,7 @@ export async function getProfile(
     theme: Theme;
     saved_styles: Theme[];
     apply_theme_to_app: boolean;
-    sections: { id: string; label: string; visible: boolean }[];
+    sections: ProfileSection[];
     top_friend_ids: string[];
     layout: string;
     allow_friend_decorations: boolean;
@@ -212,20 +286,58 @@ export async function getProfile(
       )
     : [];
 
-  const [followerCount, followingCount, friendsCount] = await Promise.all([
+  const playlistMediaIds = Array.isArray(profile.playlist_media_ids)
+    ? profile.playlist_media_ids.filter((id) => typeof id === "string").slice(0, 12)
+    : [];
+  const playlistTracks = playlistMediaIds.length
+    ? await sql<{ id: string; filename: string; mime: string }>(
+        "select id, filename, mime from media where id = any($1::uuid[]) and kind = 'audio'",
+        [playlistMediaIds],
+      )
+    : [];
+
+  const [followerCount, followingCount, friendsCount, subscriberCount, totalViewsRow, publicPlaylists] = await Promise.all([
     sql<{ n: string }>("select count(*)::text as n from follows where followee_id = $1", [user.id]),
     sql<{ n: string }>("select count(*)::text as n from follows where follower_id = $1", [user.id]),
     sql<{ n: string }>(
       "select count(*)::text as n from friend_requests where status = 'accepted' and (sender_id = $1 or receiver_id = $1)",
       [user.id],
     ),
+    sql<{ n: string }>("select count(*)::text as n from subscriptions where channel_id = $1", [user.id]),
+    sql<{ n: string }>("select coalesce(sum(view_count), 0)::text as n from posts where author_id = $1 and status = 'published'", [user.id]),
+    sql<{
+      id: string;
+      title: string;
+      description: string;
+      is_watch_later: boolean;
+      is_public: boolean;
+      created_at: string;
+      item_count: string;
+      cover_media_id: string | null;
+    }>(
+      `select pl.id, pl.title, pl.description, pl.is_watch_later, pl.is_public, pl.created_at,
+              (select count(*)::text from playlist_items pi where pi.playlist_id = pl.id) as item_count,
+              (select coalesce(p.thumbnail_media_id, (select pm.media_id from post_media pm where pm.post_id = p.id order by pm.position limit 1))
+               from playlist_items pi join posts p on p.id = pi.post_id
+               where pi.playlist_id = pl.id order by pi.position, pi.added_at desc limit 1) as cover_media_id
+       from playlists pl
+       where pl.owner_id = $1 and (pl.is_public = true or $2::boolean)
+       order by pl.is_watch_later desc, pl.created_at desc
+       limit 20`,
+      [user.id, viewerId === user.id],
+    ),
   ]);
 
   let following = false;
+  let subscribed = false;
   let blocked = false;
   if (viewerId) {
-    const row = await sql("select 1 from follows where follower_id = $1 and followee_id = $2", [viewerId, user.id]);
-    following = row.length > 0;
+    const [followRow, subRow] = await Promise.all([
+      sql("select 1 from follows where follower_id = $1 and followee_id = $2", [viewerId, user.id]),
+      sql("select 1 from subscriptions where subscriber_id = $1 and channel_id = $2", [viewerId, user.id]),
+    ]);
+    following = followRow.length > 0;
+    subscribed = subRow.length > 0;
     if (viewerId !== user.id) {
       const block = await sql("select 1 from blocks where blocker_id = $1 and blocked_id = $2", [viewerId, user.id]);
       blocked = block.length > 0;
@@ -276,7 +388,6 @@ export async function getProfile(
 
   const posts = blocked ? [] : await listPosts({ profileId: user.id, viewerId, includeHidden: viewerId === user.id });
 
-  // Order pinned post first if present
   let orderedPosts = posts;
   if (profile.pinned_post_id) {
     const pinned = posts.find((p) => p.id === profile.pinned_post_id);
@@ -286,6 +397,15 @@ export async function getProfile(
   }
 
   const isFoundingMember = !user.is_sample && user.member_number != null && user.member_number <= 100;
+  const subCountNum = Number(subscriberCount[0]?.n ?? 0);
+  const totalViewsNum = Number(totalViewsRow[0]?.n ?? 0);
+  const earnedBadges: EarnedBadge[] = computeEarnedBadges({
+    visitStreak: Number(user.visit_streak ?? 0),
+    uploadStreak: Number(user.upload_streak ?? 0),
+    postCount: posts.filter((p) => p.status === "published").length,
+    subscriberCount: subCountNum,
+    totalViews: totalViewsNum,
+  });
 
   return {
     id: user.id,
@@ -300,6 +420,11 @@ export async function getProfile(
     isFoundingMember,
     invitedBy,
     visitCount: Number(profile.visit_count ?? 0),
+    totalViews: totalViewsNum,
+    visitStreak: Number(user.visit_streak ?? 0),
+    uploadStreak: Number(user.upload_streak ?? 0),
+    bestVisitStreak: Number(user.best_visit_streak ?? 0),
+    earnedBadges,
     blocked,
     createdAt: user.created_at,
     avatarId: profile.avatar_media_id,
@@ -307,6 +432,18 @@ export async function getProfile(
     bannerKind,
     songId: profile.song_media_id,
     backgroundMediaId: profile.background_media_id,
+    trailerId: profile.trailer_media_id ?? null,
+    featuredPostId: profile.featured_post_id ?? null,
+    channelAccent: profile.channel_accent ?? "",
+    playlistMediaIds,
+    playlistTracks: playlistMediaIds
+      .map((id) => playlistTracks.find((t) => t.id === id))
+      .filter(Boolean)
+      .map((t) => ({ id: t!.id, filename: t!.filename, mime: t!.mime })),
+    customReactions: Array.isArray(profile.custom_reactions)
+      ? profile.custom_reactions.filter((e) => typeof e === "string" && e.trim()).slice(0, 8)
+      : [],
+    widgets: sanitizeWidgets(profile.widgets),
     tickerText: profile.ticker_text,
     tickerSpeed: profile.ticker_speed,
     tickerColor: profile.ticker_color,
@@ -318,7 +455,7 @@ export async function getProfile(
     allowFriendDecorations: profile.allow_friend_decorations !== false,
     savedStyles: Array.isArray(profile.saved_styles) ? profile.saved_styles.map((item) => sanitizeTheme(item)) : [],
     applyThemeToApp: profile.apply_theme_to_app,
-    sections: Array.isArray(profile.sections) ? profile.sections : DEFAULT_SECTIONS,
+    sections: mergeSections(profile.sections),
     topFriends: friendIds
       .map((id) => friends.find((friend) => friend.id === id))
       .filter(Boolean)
@@ -332,9 +469,21 @@ export async function getProfile(
     followerCount: Number(followerCount[0]?.n ?? 0),
     followingCount: Number(followingCount[0]?.n ?? 0),
     friendsCount: Number(friendsCount[0]?.n ?? 0),
+    subscriberCount: subCountNum,
     following,
+    subscribed,
     friendship,
     decorations,
+    playlists: publicPlaylists.map((pl): PublicPlaylistSummary => ({
+      id: pl.id,
+      title: pl.title,
+      description: pl.description,
+      isWatchLater: pl.is_watch_later,
+      isPublic: pl.is_public,
+      itemCount: Number(pl.item_count ?? 0),
+      coverMediaId: pl.cover_media_id,
+      createdAt: pl.created_at,
+    })),
     posts: orderedPosts,
   };
 }
@@ -342,20 +491,40 @@ export async function getProfile(
 export async function listPosts(opts: {
   viewerId: string | null;
   feedFor?: string;
+  subscriptionsFor?: string;
   profileId?: string;
   discover?: boolean;
+  trending?: boolean;
+  forYouFor?: string;
+  shortsOnly?: boolean;
+  draftsFor?: string;
+  category?: string;
+  tag?: string;
+  query?: string;
+  mediaKind?: string;
   includeHidden?: boolean;
   postId?: string;
+  limit?: number;
 }): Promise<PublicPost[]> {
+  await publishDueScheduledPosts();
   const params: unknown[] = [];
   const where: string[] = [];
+  let orderBy = "p.created_at desc";
+
   if (opts.postId) {
     params.push(opts.postId);
     where.push(`p.id = $${params.length}`);
+  } else if (opts.draftsFor) {
+    params.push(opts.draftsFor);
+    where.push(`p.author_id = $${params.length} and p.status in ('draft', 'scheduled')`);
   } else if (opts.profileId) {
     params.push(opts.profileId);
     where.push(`p.author_id = $${params.length}`);
     if (!opts.includeHidden) where.push(`p.status = 'published'`);
+  } else if (opts.subscriptionsFor) {
+    params.push(opts.subscriptionsFor);
+    const p = `$${params.length}`;
+    where.push(`p.status = 'published' and p.author_id in (select channel_id from subscriptions where subscriber_id = ${p})`);
   } else if (opts.feedFor) {
     params.push(opts.feedFor);
     const p = `$${params.length}`;
@@ -363,6 +532,7 @@ export async function listPosts(opts: {
       `p.status = 'published' and (
         p.author_id = ${p}
         or p.author_id in (select followee_id from follows where follower_id = ${p})
+        or p.author_id in (select channel_id from subscriptions where subscriber_id = ${p})
         or p.author_id in (
           select case when sender_id = ${p} then receiver_id else sender_id end
           from friend_requests
@@ -373,6 +543,47 @@ export async function listPosts(opts: {
   } else {
     where.push(`p.status = 'published'`);
   }
+
+  if (opts.shortsOnly) {
+    where.push(
+      `(p.is_short = true or exists (select 1 from post_media pm join media m on m.id = pm.media_id where pm.post_id = p.id and m.kind = 'video'))`,
+    );
+    orderBy = "p.is_short desc, p.created_at desc";
+  }
+
+  if (opts.category && opts.category !== "All") {
+    params.push(opts.category);
+    where.push(`lower(p.category) = lower($${params.length})`);
+  }
+
+  if (opts.tag) {
+    params.push(JSON.stringify([opts.tag.toLowerCase()]));
+    where.push(`p.tags @> $${params.length}::jsonb`);
+  }
+
+  if (opts.query) {
+    params.push(`%${opts.query.trim().toLowerCase()}%`);
+    const q = `$${params.length}`;
+    where.push(`(lower(p.title) like ${q} or lower(p.body) like ${q} or lower(u.username) like ${q} or lower(u.display_name) like ${q} or lower(p.tags::text) like ${q})`);
+  }
+
+  if (opts.mediaKind && opts.mediaKind !== "all") {
+    if (opts.mediaKind === "gif") {
+      where.push(`(p.gif_url is not null or exists (select 1 from post_media pm join media m on m.id = pm.media_id where pm.post_id = p.id and m.mime = 'image/gif'))`);
+    } else {
+      params.push(opts.mediaKind);
+      where.push(`exists (select 1 from post_media pm join media m on m.id = pm.media_id where pm.post_id = p.id and m.kind = $${params.length})`);
+    }
+  }
+
+  if (opts.trending) {
+    orderBy = "(coalesce(p.view_count, 0) + (select count(*) from likes l where l.post_id = p.id) * 4 + (select count(*) from comments c where c.post_id = p.id) * 3) desc, p.created_at desc";
+  } else if (opts.forYouFor) {
+    params.push(opts.forYouFor);
+    const fy = `$${params.length}`;
+    orderBy = `(case when p.author_id in (select channel_id from subscriptions where subscriber_id = ${fy}) then 30 else 0 end + coalesce(p.view_count, 0) + (select count(*) from likes l where l.post_id = p.id) * 4) desc, p.created_at desc`;
+  }
+
   where.push(`p.status <> 'removed'`);
   where.push(`u.is_banned = false`);
   if (opts.viewerId && !opts.postId) {
@@ -382,9 +593,21 @@ export async function listPosts(opts: {
   }
   params.push(opts.viewerId);
   const viewerParam = `$${params.length}`;
+  const limit = Math.min(80, Math.max(1, opts.limit ?? 60));
+
   const rows = await sql<{
     id: string;
+    title: string;
     body: string;
+    category: string;
+    tags: string[];
+    post_type: string;
+    poll_options: string[];
+    thumbnail_media_id: string | null;
+    duration_sec: number | null;
+    is_short: boolean;
+    view_count: number;
+    scheduled_for: string | null;
     status: string;
     block_message: string | null;
     is_sample: boolean;
@@ -400,30 +623,45 @@ export async function listPosts(opts: {
     display_name: string;
     author_sample: boolean;
     avatar_media_id: string | null;
+    custom_reactions: string[];
+    subscriber_count: string;
+    subscribed: boolean;
     like_count: string;
+    dislike_count: string;
     comment_count: string;
     liked: boolean;
+    disliked: boolean;
     repost_author: string | null;
   }>(
-    `select p.id, p.body, p.status, p.block_message, p.is_sample, p.created_at, p.gif_url, p.gif_preview, p.gif_source,
+    `select p.id, coalesce(p.title, '') as title, p.body, coalesce(p.category, 'Other') as category,
+            coalesce(p.tags, '[]'::jsonb) as tags, coalesce(p.post_type, 'post') as post_type,
+            coalesce(p.poll_options, '[]'::jsonb) as poll_options, p.thumbnail_media_id, p.duration_sec,
+            coalesce(p.is_short, false) as is_short, coalesce(p.view_count, 0) as view_count, p.scheduled_for,
+            p.status, p.block_message, p.is_sample, p.created_at, p.gif_url, p.gif_preview, p.gif_source,
             p.declared_original, p.declared_rights, p.repost_of,
             u.id as author_id, u.username, u.display_name, u.is_sample as author_sample, pr.avatar_media_id,
+            coalesce(pr.custom_reactions, '[]'::jsonb) as custom_reactions,
+            (select count(*)::text from subscriptions s where s.channel_id = u.id) as subscriber_count,
+            exists(select 1 from subscriptions s where s.channel_id = u.id and s.subscriber_id = ${viewerParam}) as subscribed,
             (select count(*)::text from likes l where l.post_id = p.id) as like_count,
+            (select count(*)::text from post_dislikes d where d.post_id = p.id) as dislike_count,
             (select count(*)::text from comments c where c.post_id = p.id) as comment_count,
             exists(select 1 from likes l where l.post_id = p.id and l.user_id = ${viewerParam}) as liked,
+            exists(select 1 from post_dislikes d where d.post_id = p.id and d.user_id = ${viewerParam}) as disliked,
             (select u2.username from posts rp join users u2 on u2.id = rp.author_id where rp.id = p.repost_of) as repost_author
      from posts p
      join users u on u.id = p.author_id
      left join profiles pr on pr.user_id = u.id
      where ${where.join(" and ")}
-     order by p.created_at desc
-     limit 60`,
+     order by ${orderBy}
+     limit ${limit}`,
     params,
   );
 
   const posts: PublicPost[] = [];
   for (const row of rows) {
-    const [media, reactRows] = await Promise.all([
+    const pollOptions = Array.isArray(row.poll_options) ? row.poll_options.filter((o) => typeof o === "string") : [];
+    const [media, reactRows, pollRows] = await Promise.all([
       sql<{
         id: string;
         kind: string;
@@ -438,18 +676,37 @@ export async function listPosts(opts: {
         [row.id],
       ),
       sql<{ emoji: string; cnt: string; reacted: boolean }>(
-        `select emoji, count(*)::text as cnt,
-                bool_or(user_id = $2) as reacted
-         from post_reactions
-         where post_id = $1
-         group by emoji
-         order by count(*) desc, emoji asc`,
+        `select emoji, count(*)::text as cnt, bool_or(user_id = $2) as reacted
+         from post_reactions where post_id = $1 group by emoji order by count(*) desc`,
         [row.id, opts.viewerId],
       ),
+      pollOptions.length
+        ? sql<{ option_index: number; cnt: string; mine: boolean }>(
+            `select option_index, count(*)::text as cnt, bool_or(user_id = $2) as mine
+             from poll_votes where post_id = $1 group by option_index`,
+            [row.id, opts.viewerId],
+          )
+        : Promise.resolve([]),
     ]);
+
+    const pollCounts = pollOptions.map((_, idx) => Number(pollRows.find((r) => r.option_index === idx)?.cnt ?? 0));
+    const myPollRow = pollRows.find((r) => r.mine);
+
     posts.push({
       id: row.id,
+      title: row.title || "",
       body: row.body,
+      category: row.category || "Other",
+      tags: Array.isArray(row.tags) ? row.tags.filter((t) => typeof t === "string") : [],
+      postType: row.post_type || "post",
+      pollOptions,
+      pollCounts,
+      myPollVote: myPollRow ? myPollRow.option_index : null,
+      thumbnailId: row.thumbnail_media_id ?? null,
+      durationSec: row.duration_sec ?? null,
+      isShort: Boolean(row.is_short),
+      viewCount: Number(row.view_count ?? 0),
+      scheduledFor: row.scheduled_for ?? null,
       status: row.status,
       blockMessage: row.block_message,
       isSample: row.is_sample,
@@ -465,11 +722,16 @@ export async function listPosts(opts: {
         displayName: row.display_name,
         isSample: row.author_sample,
         avatarId: row.avatar_media_id,
+        subscriberCount: Number(row.subscriber_count ?? 0),
+        subscribed: Boolean(row.subscribed),
+        customReactions: Array.isArray(row.custom_reactions) ? row.custom_reactions.filter((e) => typeof e === "string") : [],
       },
       media: media.map(mediaUrlSafe),
       likeCount: Number(row.like_count),
+      dislikeCount: Number(row.dislike_count),
       commentCount: Number(row.comment_count),
       liked: Boolean(row.liked),
+      disliked: Boolean(row.disliked),
       reactions: reactRows.map((r) => ({ emoji: r.emoji, count: Number(r.cnt), reacted: Boolean(r.reacted) })),
       repostOf: row.repost_of,
       repostAuthor: row.repost_author,

@@ -1,123 +1,139 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { PostCard, type Post } from "@/components/PostCard";
 import { Shell } from "@/components/Shell";
+import { CATEGORIES, formatCount } from "@/lib/categories";
 import { api } from "@/lib/client";
 
-type UserCard = {
+type UserItem = {
   username: string;
   displayName: string;
-  bio?: string;
-  isSample?: boolean;
-  avatarId?: string | null;
-  isFoundingMember?: boolean;
+  bio: string;
+  isSample: boolean;
+  avatarId: string | null;
+  subscriberCount: number;
 };
 
-export default function DiscoverPage() {
+const TYPES = [
+  { id: "all", label: "All" },
+  { id: "video", label: "Videos" },
+  { id: "users", label: "Channels" },
+  { id: "gif", label: "GIFs" },
+  { id: "audio", label: "Audio" },
+  { id: "model", label: "3D" },
+] as const;
+
+function DiscoverContent() {
+  const sp = useSearchParams();
+  const [q, setQ] = useState(sp.get("q") ?? "");
+  const [type, setType] = useState(sp.get("type") ?? "all");
+  const [category, setCategory] = useState(sp.get("category") ?? "All");
+  const [tag, setTag] = useState(sp.get("tag") ?? "");
+  const [users, setUsers] = useState<UserItem[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
-  const [users, setUsers] = useState<UserCard[]>([]);
-  const [newMembers, setNewMembers] = useState<UserCard[]>([]);
-  const [q, setQ] = useState("");
-  const [sent, setSent] = useState<Record<string, boolean>>({});
-  const [me, setMe] = useState<{ username: string } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [loading, setLoading] = useState(true);
 
-  const load = () => api("/api/feed?mode=discover").then((data) => setPosts(data.posts));
-  useEffect(() => {
-    load();
-    api("/api/me").then((d) => setMe(d.user)).catch(() => {});
-  }, []);
-  useEffect(() => {
-    api(`/api/users?q=${encodeURIComponent(q)}`).then((data) => {
-      setUsers(data.users ?? []);
-      if (!q) setNewMembers(data.newMembers ?? []);
-    });
-  }, [q]);
+  const load = () => {
+    setLoading(true);
+    const params = new URLSearchParams();
+    if (q.trim()) params.set("q", q.trim());
+    if (type !== "all") params.set("type", type);
+    if (category !== "All") params.set("category", category);
+    if (tag.trim()) params.set("tag", tag.trim());
+    api(`/api/search?${params.toString()}`)
+      .then((d) => {
+        setUsers(d.users ?? []);
+        setPosts(d.posts ?? []);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  };
 
-  async function addFriend(username: string) {
-    try {
-      await api("/api/friends", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "request", username }),
-      });
-      setSent((prev) => ({ ...prev, [username]: true }));
-    } catch {
-      // ignore if not signed in
-    }
-  }
+  useEffect(() => {
+    const t = setTimeout(load, 180);
+    return () => clearTimeout(t);
+  }, [q, type, category, tag]);
 
   return (
-    <Shell>
-      <div className="stack">
-        <h2>Discover</h2>
+    <div className="stack">
+      <h2>Search & Explore</h2>
+      <input
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Search videos, channels, tags, audio, 3D models..."
+      />
 
-        {me ? (
-          <div className="card row" style={{ justifyContent: "space-between" }}>
-            <div>
-              <strong>Invite your friends to Someplace</strong>
-              <div className="muted" style={{ fontSize: 13 }}>
-                First 100 members earn the Founding Member badge.
-              </div>
-            </div>
-            <button
-              className="btn primary sm"
-              type="button"
-              onClick={() => {
-                const url = `${window.location.origin}/signup?invite=${encodeURIComponent(me.username)}`;
-                navigator.clipboard?.writeText(url);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2500);
-              }}
-            >
-              {copied ? "Copied!" : "Copy invite link"}
-            </button>
-          </div>
-        ) : null}
+      <div className="chip-row">
+        {TYPES.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={`chip${type === t.id ? " active" : ""}`}
+            onClick={() => setType(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
 
-        {newMembers.length > 0 ? (
-          <div className="card stack">
-            <h3>New Here</h3>
-            <div className="stack">
-              {newMembers.filter((m) => m.username !== me?.username).slice(0, 6).map((member) => (
-                <div key={member.username} className="row" style={{ justifyContent: "space-between" }}>
-                  <Link className="row" href={`/u/${member.username}`}>
-                    {member.avatarId ? <img className="avatar" src={`/api/media/${member.avatarId}`} alt="" /> : <div className="avatar" />}
-                    <div>
-                      <strong>{member.displayName}</strong>{" "}
-                      {member.isFoundingMember ? <span className="badge founding">Founding</span> : null}
-                      <div className="muted">@{member.username}</div>
-                    </div>
-                  </Link>
-                  {me ? (
-                    <button
-                      className="btn sm"
-                      type="button"
-                      disabled={sent[member.username]}
-                      onClick={() => addFriend(member.username)}
-                    >
-                      {sent[member.username] ? "Request sent" : "Add friend"}
-                    </button>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : null}
+      <div className="chip-row">
+        {["All", ...CATEGORIES].map((cat) => (
+          <button
+            key={cat}
+            type="button"
+            className={`chip${category === cat ? " active" : ""}`}
+            onClick={() => setCategory(cat)}
+          >
+            {cat}
+          </button>
+        ))}
+      </div>
 
-        <input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Find people by name or @username" />
+      {tag ? (
         <div className="row">
-          {users.map((user) => (
-            <Link key={user.username} className="btn sm" href={`/u/${user.username}`}>
-              {user.displayName} {user.isSample ? "· Sample" : ""}
+          <span className="badge">Filtering by #{tag}</span>
+          <button className="btn sm" type="button" onClick={() => setTag("")}>Clear tag</button>
+        </div>
+      ) : null}
+
+      {users.length > 0 && (type === "all" || type === "users") ? (
+        <div className="card stack">
+          <h3>Channels</h3>
+          {users.slice(0, type === "users" ? 24 : 6).map((u) => (
+            <Link key={u.username} className="row" href={`/u/${u.username}`} style={{ justifyContent: "space-between" }}>
+              <div className="row">
+                {u.avatarId ? <img className="avatar" src={`/api/media/${u.avatarId}`} alt="" /> : <div className="avatar" />}
+                <div>
+                  <strong>{u.displayName}</strong> {u.isSample ? <span className="sample">Sample</span> : null}
+                  <div className="muted" style={{ fontSize: 13 }}>
+                    @{u.username} · {formatCount(u.subscriberCount)} subscribers
+                  </div>
+                </div>
+              </div>
+              <span className="btn sm">View</span>
             </Link>
           ))}
         </div>
+      ) : null}
 
-        {posts.map((post) => <PostCard key={post.id} post={post} onChange={load} />)}
-      </div>
+      {loading ? <p className="muted">Searching...</p> : null}
+      {!loading && posts.length === 0 && users.length === 0 ? (
+        <div className="card"><p className="muted" style={{ margin: 0 }}>No matches found. Try another search or filter.</p></div>
+      ) : null}
+      {posts.map((post) => <PostCard key={post.id} post={post} onChange={load} />)}
+    </div>
+  );
+}
+
+export default function DiscoverPage() {
+  return (
+    <Shell>
+      <Suspense fallback={<p className="muted">Loading search...</p>}>
+        <DiscoverContent />
+      </Suspense>
     </Shell>
   );
 }

@@ -1,4 +1,5 @@
 import { currentUser } from "@/lib/auth";
+import { extractHashtags, parseTags, sanitizeCategory } from "@/lib/categories";
 import { sql } from "@/lib/db";
 import { allowedGifUrl } from "@/lib/gifs";
 import { assertSameOrigin, bad, clientKey, json, rateLimit } from "@/lib/http";
@@ -6,10 +7,24 @@ import { CHECKING, LIMITS } from "@/lib/limits";
 import { safeModerateUpload, type ModerationDecision } from "@/lib/moderation";
 import { prepareUpload, readUploadForm, UploadError, type PreparedUpload } from "@/lib/prepare-upload";
 import { listPosts, uploadRoom } from "@/lib/store";
+import { notifySubscribersOfUpload, recordUploadStreak } from "@/lib/streaks";
 import { isEmptyPickerFile } from "@/lib/uploads";
+import { extractVideoMeta } from "@/lib/video-meta";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
+
+export async function GET(request: Request) {
+  const user = await currentUser();
+  const url = new URL(request.url);
+  if (url.searchParams.get("drafts") === "1") {
+    if (!user) return bad("Sign in to view drafts.", 401);
+    const posts = await listPosts({ viewerId: user.id, draftsFor: user.id, includeHidden: true });
+    return json({ posts });
+  }
+  const posts = await listPosts({ viewerId: user?.id ?? null, discover: true });
+  return json({ posts });
+}
 
 export async function POST(request: Request) {
   let postId: string | null = null;
@@ -22,7 +37,39 @@ export async function POST(request: Request) {
     if (!rateLimit(clientKey(request, "post"), 20, 60_000)) return bad("You're posting too quickly. Please wait a minute and try again.", 429);
 
     const form = await readUploadForm(request);
+    const title = String(form.get("title") ?? "").trim().slice(0, 120);
     const body = String(form.get("body") ?? "").slice(0, LIMITS.text);
+    const category = sanitizeCategory(String(form.get("category") ?? ""));
+    const rawTags = String(form.get("tags") ?? "");
+    const tags = [...new Set([...parseTags(rawTags), ...extractHashtags(body)])].slice(0, 10);
+    const postTypeRaw = String(form.get("postType") ?? "post");
+    const postType = ["post", "video", "community", "poll"].includes(postTypeRaw) ? postTypeRaw : "post";
+    const isDraft = form.get("draft") === "true";
+    const scheduledRaw = String(form.get("scheduledFor") ?? "").trim();
+    let scheduledFor: string | null = null;
+    if (scheduledRaw && !isDraft) {
+      const parsed = new Date(scheduledRaw);
+      if (!Number.isNaN(parsed.getTime()) && parsed.getTime() > Date.now() + 30_000) {
+        scheduledFor = parsed.toISOString();
+      }
+    }
+
+    let pollOptions: string[] = [];
+    if (postType === "poll") {
+      try {
+        const parsed = JSON.parse(String(form.get("pollOptions") ?? "[]"));
+        if (Array.isArray(parsed)) {
+          pollOptions = parsed
+            .map((o) => String(o ?? "").trim().slice(0, 80))
+            .filter(Boolean)
+            .slice(0, 6);
+        }
+      } catch {
+        pollOptions = [];
+      }
+      if (pollOptions.length < 2) return bad("Polls need at least 2 options.");
+    }
+
     const declaredOriginal = form.get("declaredOriginal") === "true";
     const declaredRights = form.get("declaredRights") === "true";
     const gifUrl = String(form.get("gifUrl") ?? "");
@@ -32,7 +79,15 @@ export async function POST(request: Request) {
 
     // Browsers include an empty file when the file picker was left unused.
     const files = form.getAll("files").filter((item): item is File => typeof item !== "string" && !isEmptyPickerFile(item as File)) as File[];
-    if (!body.trim() && files.length === 0 && !gifUrl) return bad("Write something or add a file.");
+    const thumbFileRaw = form.get("thumbnail");
+    const thumbFile =
+      thumbFileRaw && typeof thumbFileRaw !== "string" && !isEmptyPickerFile(thumbFileRaw as File) && (thumbFileRaw as File).size > 0
+        ? (thumbFileRaw as File)
+        : null;
+
+    if (!title && !body.trim() && files.length === 0 && !gifUrl && pollOptions.length === 0) {
+      return bad("Write something or add a file.");
+    }
     if (files.length > 4) return bad("You can attach up to 4 files.");
 
     const prepared: { upload: PreparedUpload; allow: boolean }[] = [];
@@ -44,19 +99,61 @@ export async function POST(request: Request) {
       const allow = form.get("allow:" + file.name) === "true" || form.get("allowDownload") === "true";
       prepared.push({ upload, allow });
     }
-    if (prepared.length) {
+
+    let preparedThumb: PreparedUpload | null = null;
+    if (thumbFile) {
+      const t = await prepareUpload(thumbFile);
+      if (t.kind !== "image") return bad("Thumbnails must be an image file.");
+      preparedThumb = t;
+      total += t.bytes.length;
+    }
+
+    if (prepared.length || preparedThumb) {
       const room = await uploadRoom(user.id, total);
       if (room) return bad(room);
     }
 
+    // Extract video metadata & auto-thumbnail if first video has no custom thumbnail
+    const firstVideo = prepared.find((p) => p.upload.kind === "video");
+    let durationSec: number | null = null;
+    let isShort = false;
+    let autoThumbBytes: Buffer | null = null;
+    if (firstVideo) {
+      const meta = await extractVideoMeta(firstVideo.upload.bytes, !preparedThumb);
+      durationSec = meta.durationSec;
+      isShort = meta.isShort || form.get("isShort") === "true";
+      autoThumbBytes = meta.thumbnail;
+    }
+
+    let thumbnailMediaId: string | null = null;
+    if (preparedThumb) {
+      thumbnailMediaId = crypto.randomUUID();
+      await sql(
+        "insert into media (id, owner_id, kind, mime, filename, bytes, byte_size, allow_download) values ($1,$2,$3,$4,$5,$6,$7,false)",
+        [thumbnailMediaId, user.id, "image", preparedThumb.mime, preparedThumb.filename.slice(-120), preparedThumb.bytes, preparedThumb.bytes.length],
+      );
+    } else if (autoThumbBytes) {
+      thumbnailMediaId = crypto.randomUUID();
+      await sql(
+        "insert into media (id, owner_id, kind, mime, filename, bytes, byte_size, allow_download) values ($1,$2,'image','image/jpeg','thumbnail.jpg',$3,$4,false)",
+        [thumbnailMediaId, user.id, autoThumbBytes, autoThumbBytes.length],
+      );
+    }
+
+    const finalPostType = firstVideo ? "video" : postType;
     const id = crypto.randomUUID();
     await sql(
-      "insert into posts (id, author_id, body, status, gif_url, gif_preview, gif_source, declared_original, declared_rights) values ($1,$2,$3,'checking',$4,$5,$6,$7,$8)",
-      [id, user.id, body, gifUrl || null, gifPreview || null, gifSource || null, declaredOriginal, declaredRights],
+      `insert into posts (id, author_id, title, body, category, tags, post_type, poll_options, thumbnail_media_id, duration_sec, is_short, scheduled_for, status, gif_url, gif_preview, gif_source, declared_original, declared_rights)
+       values ($1,$2,$3,$4,$5,$6::jsonb,$7,$8::jsonb,$9,$10,$11,$12,'checking',$13,$14,$15,$16,$17)`,
+      [
+        id, user.id, title, body, category, JSON.stringify(tags), finalPostType, JSON.stringify(pollOptions),
+        thumbnailMediaId, durationSec, isShort, scheduledFor,
+        gifUrl || null, gifPreview || null, gifSource || null, declaredOriginal, declaredRights,
+      ],
     );
     postId = id;
 
-    let status: "published" | "blocked" = "published";
+    let status: "published" | "blocked" | "draft" | "scheduled" = isDraft ? "draft" : scheduledFor ? "scheduled" : "published";
     let message: string | null = null;
     const deadline = Date.now() + 60000;
 
@@ -78,7 +175,7 @@ export async function POST(request: Request) {
       }
     }
 
-    const common = { body, declaredOriginal, declaredRights };
+    const common = { body: [title, body, ...pollOptions].filter(Boolean).join(" "), declaredOriginal, declaredRights };
     const textDecision = await safeModerateUpload({
       ...common, filename: "", mime: "text/plain", kind: "text", bytes: Buffer.alloc(0),
     });
@@ -103,6 +200,14 @@ export async function POST(request: Request) {
     }
 
     await sql("update posts set status = $2, block_message = $3 where id = $1", [id, status, message]);
+
+    if (status === "published") {
+      await Promise.all([
+        recordUploadStreak(user.id),
+        notifySubscribersOfUpload(user.id, user.displayName || user.username, id, title),
+      ]);
+    }
+
     const posts = await listPosts({ viewerId: user.id, postId: id, includeHidden: true });
     if (!posts[0]) return json({ post: { id, status, blockMessage: message }, checking: CHECKING });
     return json({ post: posts[0], checking: CHECKING });

@@ -5,13 +5,13 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { APP_NAME } from "@/lib/brand";
 import { api, applyTheme } from "@/lib/client";
-import { themeCss, type ProfileCustomization, type Theme } from "@/lib/theme";
+import { CURATED_STYLES, themeCss, type ProfileCustomization, type Theme } from "@/lib/theme";
 import { InstallAppBanner } from "./InstallAppBanner";
 import { Logo } from "./Logo";
 
 type Me = {
   user: { id: string; username: string; displayName: string; isAdmin: boolean; isOwner?: boolean } | null;
-  profile?: { applyThemeToApp: boolean; theme: Theme; customization?: ProfileCustomization };
+  profile?: { applyThemeToApp: boolean; theme: Theme; customization?: ProfileCustomization; visitStreak?: number };
   unreadMessages?: number;
   notificationsCount?: number;
 };
@@ -19,37 +19,60 @@ type Me = {
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const [me, setMe] = useState<Me | null>(null);
+  const [mode, setMode] = useState<"dark" | "light" | "auto">("dark");
 
   useEffect(() => {
+    const savedMode = (typeof window !== "undefined" ? localStorage.getItem("someplace_mode") : null) as
+      | "dark"
+      | "light"
+      | "auto"
+      | null;
+    if (savedMode === "dark" || savedMode === "light" || savedMode === "auto") setMode(savedMode);
+
     api("/api/me")
       .then((data: Me) => {
         setMe(data);
         if (data.profile?.applyThemeToApp) {
           applyTheme(themeCss(data.profile.theme, data.profile.customization));
+          document.documentElement.dataset.btnStyle = data.profile.customization?.buttonStyle ?? "pill";
+        } else if (savedMode === "light" || (savedMode === "auto" && window.matchMedia("(prefers-color-scheme: light)").matches)) {
+          applyTheme(themeCss(CURATED_STYLES[1], data.profile?.customization));
         }
       })
       .catch(() => setMe({ user: null }));
   }, [path]);
+
+  const cycleMode = () => {
+    const next = mode === "dark" ? "light" : mode === "light" ? "auto" : "dark";
+    setMode(next);
+    if (typeof window !== "undefined") localStorage.setItem("someplace_mode", next);
+    const wantsLight = next === "light" || (next === "auto" && window.matchMedia("(prefers-color-scheme: light)").matches);
+    const baseTheme = wantsLight ? CURATED_STYLES[1] : CURATED_STYLES[0];
+    applyTheme(themeCss(baseTheme, me?.profile?.customization));
+  };
 
   const unread = me?.unreadMessages ?? 0;
   const notifs = me?.notificationsCount ?? 0;
 
   const links = [
     { href: "/home", label: "Home", badge: 0 },
-    { href: "/discover", label: "Discover", badge: 0 },
+    { href: "/shorts", label: "Shorts", badge: 0 },
+    { href: "/discover", label: "Search", badge: 0 },
+    { href: "/playlists", label: "Playlists", badge: 0 },
     { href: "/chat", label: "Chat", badge: unread },
     { href: "/notifications", label: "Inbox", badge: notifs },
-    { href: "/compose", label: "Post", badge: 0 },
+    { href: "/compose", label: "Upload", badge: 0 },
     { href: "/studio", label: "Style", badge: 0 },
-    { href: me?.user ? `/u/${me.user.username}` : "/login", label: "You", badge: 0 },
+    { href: "/analytics", label: "Analytics", badge: 0 },
+    { href: me?.user ? `/u/${me.user.username}` : "/login", label: "Channel", badge: 0 },
   ];
 
   const dockLinks = [
     { href: "/home", label: "Home", badge: 0 },
-    { href: "/discover", label: "Discover", badge: 0 },
-    { href: "/chat", label: "Chat", badge: unread },
+    { href: "/shorts", label: "Shorts", badge: 0 },
+    { href: "/discover", label: "Search", badge: 0 },
+    { href: "/compose", label: "Upload", badge: 0 },
     { href: "/notifications", label: "Inbox", badge: notifs },
-    { href: "/compose", label: "Post", badge: 0 },
     { href: me?.user ? `/u/${me.user.username}` : "/login", label: "You", badge: 0 },
   ];
 
@@ -59,7 +82,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <Link href={me?.user ? "/home" : "/"} aria-label={APP_NAME}>
           <Logo />
         </Link>
-        <div className="row">
+        <div className="row" style={{ gap: 6 }}>
+          <button className="btn sm" type="button" onClick={cycleMode} title="Switch Dark / Light / Auto mode">
+            {mode === "dark" ? "🌙" : mode === "light" ? "☀️" : "🌓"}
+          </button>
           {me?.user ? (
             <>
               <Link className="btn sm" href="/studio">Style</Link>
@@ -93,6 +119,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <main>{children}</main>
         <aside className="rail">
           <InstallAppBanner />
+          {me?.user && (me.profile?.visitStreak ?? 0) > 0 ? (
+            <div className="card stack">
+              <strong>🔥 {me.profile?.visitStreak}-day streak</strong>
+              <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+                Keep visiting and uploading to earn channel badges!
+              </p>
+            </div>
+          ) : null}
           {me?.user ? (
             <div className="card stack">
               <strong>Invite friends</strong>
@@ -112,9 +146,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </div>
           ) : null}
           <div className="card stack">
-            <strong>Sample accounts</strong>
-            <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-              nova_sample, reed_sample, june_sample, and kit_sample are demo profiles, not real people.
+            <strong>{APP_NAME}</strong>
+            <p className="muted" style={{ fontSize: 14, margin: 0 }}>
+              Upload videos, Shorts, GIFs, audio, and 3D models. Customize everything.
             </p>
           </div>
         </aside>
@@ -124,7 +158,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <Link key={item.href} href={item.href}>
             {item.label}
             {item.badge > 0 ? (
-              <span className="pill-count" style={{ position: "absolute", top: 2, right: 2, minWidth: 16, height: 16, fontSize: 10 }}>
+              <span className="pill-count" style={{ position: "absolute", top: 2, right: 4, minWidth: 16, height: 16, fontSize: 10 }}>
                 {item.badge}
               </span>
             ) : null}

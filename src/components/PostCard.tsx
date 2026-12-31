@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { formatCount, formatDuration } from "@/lib/categories";
 import { api } from "@/lib/client";
 import { REACTION_EMOJIS } from "@/lib/theme";
 import { ModelViewer } from "./ModelViewer";
@@ -10,18 +11,40 @@ export type PostReaction = { emoji: string; count: number; reacted: boolean };
 
 export type Post = {
   id: string;
+  title?: string;
   body: string;
+  category?: string;
+  tags?: string[];
+  postType?: string;
+  pollOptions?: string[];
+  pollCounts?: number[];
+  myPollVote?: number | null;
+  thumbnailId?: string | null;
+  durationSec?: number | null;
+  isShort?: boolean;
+  viewCount?: number;
+  scheduledFor?: string | null;
   status: string;
   blockMessage: string | null;
   isSample: boolean;
   createdAt: string;
   gifUrl: string | null;
   likeCount: number;
+  dislikeCount?: number;
   commentCount: number;
   liked: boolean;
+  disliked?: boolean;
   reactions?: PostReaction[];
   repostAuthor: string | null;
-  author: { username: string; displayName: string; isSample: boolean; avatarId: string | null };
+  author: {
+    username: string;
+    displayName: string;
+    isSample: boolean;
+    avatarId: string | null;
+    subscriberCount?: number;
+    subscribed?: boolean;
+    customReactions?: string[];
+  };
   media: { id: string; kind: string; mime: string; filename: string; allowDownload: boolean }[];
 };
 
@@ -40,14 +63,20 @@ export function PostCard({
   post,
   onChange,
   isPinned = false,
+  compactVideo = true,
 }: {
   post: Post;
   onChange?: () => void;
   isPinned?: boolean;
+  compactVideo?: boolean;
 }) {
   const [liked, setLiked] = useState(post.liked);
   const [likes, setLikes] = useState(post.likeCount);
+  const [disliked, setDisliked] = useState(Boolean(post.disliked));
+  const [dislikes, setDislikes] = useState(post.dislikeCount ?? 0);
   const [reactions, setReactions] = useState<PostReaction[]>(post.reactions ?? []);
+  const [pollCounts, setPollCounts] = useState<number[]>(post.pollCounts ?? []);
+  const [myPollVote, setMyPollVote] = useState<number | null>(post.myPollVote ?? null);
   const [showReactPicker, setShowReactPicker] = useState(false);
   const [report, setReport] = useState("");
   const [note, setNote] = useState("");
@@ -57,7 +86,13 @@ export function PostCard({
     fetchMeOnce().then(setMe);
   }, []);
 
-  const mine = me?.username === post.author.username;
+  const mine = me && (me.username === post.author.username || me.isAdmin);
+  const reactionChoices =
+    post.author.customReactions && post.author.customReactions.length > 0
+      ? post.author.customReactions
+      : REACTION_EMOJIS;
+  const firstVideo = post.media.find((m) => m.kind === "video");
+  const totalVotes = pollCounts.reduce((a, b) => a + b, 0);
 
   async function toggleReaction(emoji: string) {
     try {
@@ -68,54 +103,166 @@ export function PostCard({
       });
       setReactions(data.reactions ?? []);
       setShowReactPicker(false);
-    } catch (err) {
-      setNote(err instanceof Error ? err.message : "Sign in to react.");
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : "Sign in to react.");
+    }
+  }
+
+  async function votePoll(idx: number) {
+    try {
+      const data = await api(`/api/posts/${post.id}/vote`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ optionIndex: idx }),
+      });
+      setPollCounts(data.pollCounts ?? []);
+      setMyPollVote(data.myPollVote ?? idx);
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : "Sign in to vote.");
     }
   }
 
   return (
     <article className="card stack">
-      {isPinned ? <div className="badge" style={{ alignSelf: "flex-start" }}>📌 Pinned post</div> : null}
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <div className="row">
-          {post.author.avatarId ? <img className="avatar" src={`/api/media/${post.author.avatarId}`} alt="" /> : <div className="avatar" />}
+        <Link className="row" href={`/u/${post.author.username}`}>
+          {post.author.avatarId ? (
+            <img className="avatar" src={`/api/media/${post.author.avatarId}`} alt="" />
+          ) : (
+            <div className="avatar" />
+          )}
           <div>
-            <Link href={`/u/${post.author.username}`}><strong>{post.author.displayName}</strong></Link>
-            <div className="muted">
-              @{post.author.username} {post.author.isSample ? <span className="sample">Sample</span> : null}
+            <strong>{post.author.displayName}</strong>{" "}
+            {isPinned ? <span className="badge">📌 Pinned</span> : null}
+            {post.category && post.category !== "Other" ? (
+              <Link className="badge" href={`/discover?category=${encodeURIComponent(post.category)}`}>
+                {post.category}
+              </Link>
+            ) : null}
+            {post.isSample ? <span className="sample">Sample</span> : null}
+            <div className="muted" style={{ fontSize: 13 }}>
+              @{post.author.username} · {formatCount(post.viewCount ?? 0)} views · {new Date(post.createdAt).toLocaleDateString()}
             </div>
           </div>
-        </div>
-        {me?.isAdmin && !mine ? (
+        </Link>
+        {me?.isAdmin && me.username !== post.author.username ? (
           <button
             className="btn sm danger-btn"
             type="button"
             onClick={async () => {
               await api(`/api/posts/${post.id}`, { method: "DELETE" });
-              setNote("Deleted by admin.");
+              setNote("Removed by admin.");
               onChange?.();
             }}
           >
-            Delete (Admin)
+            Admin Delete
           </button>
         ) : null}
       </div>
-      {post.repostAuthor ? <p className="muted">Reposted from @{post.repostAuthor}</p> : null}
+
+      {post.repostAuthor ? <p className="muted" style={{ margin: 0 }}>Reposted from @{post.repostAuthor}</p> : null}
+      {post.status === "draft" ? (
+        <div className="row notice" style={{ justifyContent: "space-between" }}>
+          <span>Draft — only visible to you</span>
+          <button
+            className="btn sm primary"
+            type="button"
+            onClick={async () => {
+              await api(`/api/posts/${post.id}/publish`, { method: "POST" });
+              onChange?.();
+            }}
+          >
+            Publish now
+          </button>
+        </div>
+      ) : null}
+      {post.status === "scheduled" ? (
+        <div className="row notice" style={{ justifyContent: "space-between" }}>
+          <span>Scheduled for {post.scheduledFor ? new Date(post.scheduledFor).toLocaleString() : "later"}</span>
+          <button
+            className="btn sm primary"
+            type="button"
+            onClick={async () => {
+              await api(`/api/posts/${post.id}/publish`, { method: "POST" });
+              onChange?.();
+            }}
+          >
+            Publish now
+          </button>
+        </div>
+      ) : null}
       {post.status === "checking" ? <p className="notice">Checking your upload...</p> : null}
-      {post.status !== "published" && post.status !== "checking" ? (
+      {post.status !== "published" && post.status !== "checking" && post.status !== "draft" && post.status !== "scheduled" ? (
         <p className="danger">{post.blockMessage || "Waiting for review."}</p>
       ) : null}
+
+      {post.title ? (
+        <Link href={`/post/${post.id}`}>
+          <h3 style={{ margin: 0 }}>{post.title}</h3>
+        </Link>
+      ) : null}
+
+      {firstVideo && compactVideo ? (
+        <Link href={`/post/${post.id}`} className="thumb-box">
+          {post.thumbnailId ? (
+            <img src={`/api/media/${post.thumbnailId}`} alt={post.title || "Video thumbnail"} />
+          ) : (
+            <video src={`/api/media/${firstVideo.id}`} muted playsInline preload="metadata" />
+          )}
+          <div className="thumb-play">▶</div>
+          {post.isShort ? <span className="thumb-short-badge">SHORT</span> : null}
+          {post.durationSec ? <span className="thumb-dur">{formatDuration(post.durationSec)}</span> : null}
+        </Link>
+      ) : null}
+
       {post.body ? <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{post.body}</p> : null}
-      {post.gifUrl ? <img className="media" src={post.gifUrl} alt="GIF" /> : null}
-      {post.media.map((item) => (
-        <div key={item.id} className="stack">
-          {item.kind === "image" ? <img className="media" src={`/api/media/${item.id}`} alt="" /> : null}
-          {item.kind === "video" ? <video className="media" src={`/api/media/${item.id}`} controls playsInline /> : null}
-          {item.kind === "audio" ? <audio src={`/api/media/${item.id}`} controls /> : null}
-          {item.kind === "model" ? <ModelViewer src={`/api/media/${item.id}`} filename={item.filename} /> : null}
-          {item.allowDownload ? <a className="btn sm" href={`/api/media/${item.id}?download=1`}>Download</a> : null}
+
+      {post.tags && post.tags.length > 0 ? (
+        <div className="row" style={{ gap: 6 }}>
+          {post.tags.map((tag) => (
+            <Link key={tag} className="muted" style={{ fontSize: 13 }} href={`/discover?tag=${encodeURIComponent(tag)}`}>
+              #{tag}
+            </Link>
+          ))}
         </div>
-      ))}
+      ) : null}
+
+      {post.pollOptions && post.pollOptions.length > 0 ? (
+        <div className="stack" style={{ gap: 8 }}>
+          {post.pollOptions.map((opt, idx) => {
+            const count = pollCounts[idx] ?? 0;
+            const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+            return (
+              <button
+                key={idx}
+                type="button"
+                className={`poll-opt${myPollVote === idx ? " voted" : ""}`}
+                onClick={() => votePoll(idx)}
+              >
+                <div className="poll-bar" style={{ width: `${myPollVote !== null ? pct : 0}%` }} />
+                <div className="poll-label">
+                  <span>{myPollVote === idx ? "✓ " : ""}{opt}</span>
+                  {myPollVote !== null ? <span className="muted">{pct}% ({count})</span> : null}
+                </div>
+              </button>
+            );
+          })}
+          <span className="muted" style={{ fontSize: 12 }}>{totalVotes} {totalVotes === 1 ? "vote" : "votes"}</span>
+        </div>
+      ) : null}
+
+      {post.gifUrl ? <img className="media" src={post.gifUrl} alt="GIF" /> : null}
+      {post.media
+        .filter((item) => !(compactVideo && firstVideo && item.id === firstVideo.id))
+        .map((item) => (
+          <div key={item.id} className="stack">
+            {item.kind === "image" ? <img className="media" src={`/api/media/${item.id}`} alt="" /> : null}
+            {item.kind === "video" ? <video className="media" src={`/api/media/${item.id}`} controls playsInline /> : null}
+            {item.kind === "audio" ? <audio src={`/api/media/${item.id}`} controls /> : null}
+            {item.kind === "model" ? <ModelViewer src={`/api/media/${item.id}`} filename={item.filename} /> : null}
+            {item.allowDownload ? <a className="btn sm" href={`/api/media/${item.id}?download=1`}>Download</a> : null}
+          </div>
+        ))}
 
       <div className="react-bar">
         {reactions.map((r) => (
@@ -137,7 +284,7 @@ export function PostCard({
           + 😊
         </button>
         {showReactPicker
-          ? REACTION_EMOJIS.map((emoji) => (
+          ? reactionChoices.map((emoji) => (
               <button key={emoji} type="button" className="react-pill" onClick={() => toggleReaction(emoji)}>
                 {emoji}
               </button>
@@ -147,17 +294,59 @@ export function PostCard({
 
       <div className="row">
         <button
-          className="btn sm"
+          className={`btn sm${liked ? " primary" : ""}`}
           type="button"
           onClick={async () => {
             const data = await api(`/api/posts/${post.id}/like`, { method: "POST" });
             setLiked(data.liked);
             setLikes(data.likeCount);
+            setDisliked(data.disliked ?? false);
+            setDislikes(data.dislikeCount ?? dislikes);
           }}
         >
-          {liked ? "Liked" : "Like"} · {likes}
+          👍 {likes}
         </button>
-        <Link className="btn sm" href={`/post/${post.id}`}>Comments · {post.commentCount}</Link>
+        <button
+          className={`btn sm${disliked ? " primary" : ""}`}
+          type="button"
+          onClick={async () => {
+            const data = await api(`/api/posts/${post.id}/dislike`, { method: "POST" });
+            setDisliked(data.disliked);
+            setDislikes(data.dislikeCount);
+            setLiked(data.liked ?? false);
+            setLikes(data.likeCount ?? likes);
+          }}
+        >
+          👎 {dislikes}
+        </button>
+        <Link className="btn sm" href={`/post/${post.id}`}>💬 {post.commentCount}</Link>
+        {me ? (
+          <button
+            className="btn sm"
+            type="button"
+            onClick={async () => {
+              const data = await api("/api/playlists", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ action: "watch-later", postId: post.id }),
+              });
+              setNote(data.saved ? "Saved to Watch Later." : "Removed from Watch Later.");
+            }}
+          >
+            🕒 Later
+          </button>
+        ) : null}
+        <button
+          className="btn sm"
+          type="button"
+          onClick={() => {
+            const url = `${window.location.origin}/post/${post.id}`;
+            navigator.clipboard?.writeText(url);
+            setNote("Link copied!");
+          }}
+        >
+          Share
+        </button>
         <button
           className="btn sm"
           type="button"
@@ -167,6 +356,7 @@ export function PostCard({
               headers: { "content-type": "application/json" },
               body: "{}",
             });
+            setNote("Reposted!");
             onChange?.();
           }}
         >
@@ -203,7 +393,7 @@ export function PostCard({
           </button>
         ) : null}
       </div>
-      {note ? <p className="muted">{note}</p> : null}
+      {note ? <p className="muted" style={{ margin: 0 }}>{note}</p> : null}
       <form
         className="row"
         onSubmit={async (event) => {

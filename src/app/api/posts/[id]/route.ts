@@ -16,30 +16,50 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     const blocked = await sql("select 1 from blocks where blocker_id = $1 and blocked_id = $2", [user.id, post.author.id]);
     if (blocked.length) return bad("Post not found.", 404);
   }
-  const hidden = user
-    ? (await sql("select 1 from hidden_posts where user_id = $1 and post_id = $2", [user.id, id])).length > 0
-    : false;
-  const comments = await sql<{
-    id: string;
-    body: string;
-    gif_url: string | null;
-    gif_preview: string | null;
-    created_at: string;
-    username: string;
-    display_name: string;
-    is_sample: boolean;
-  }>(
-    `select c.id, c.body, c.gif_url, c.gif_preview, c.created_at, u.username, u.display_name, u.is_sample
-     from comments c join users u on u.id = c.author_id
-     where c.post_id = $1 order by c.created_at`,
-    [id],
-  );
+  const [hiddenRows, comments, historyRow, related] = await Promise.all([
+    user
+      ? sql("select 1 from hidden_posts where user_id = $1 and post_id = $2", [user.id, id])
+      : Promise.resolve([]),
+    sql<{
+      id: string;
+      parent_id: string | null;
+      is_pinned: boolean;
+      body: string;
+      gif_url: string | null;
+      gif_preview: string | null;
+      created_at: string;
+      username: string;
+      display_name: string;
+      is_sample: boolean;
+      avatar_media_id: string | null;
+    }>(
+      `select c.id, c.parent_id, coalesce(c.is_pinned, false) as is_pinned, c.body, c.gif_url, c.gif_preview, c.created_at,
+              u.username, u.display_name, u.is_sample, pr.avatar_media_id
+       from comments c
+       join users u on u.id = c.author_id
+       left join profiles pr on pr.user_id = u.id
+       where c.post_id = $1
+       order by coalesce(c.is_pinned, false) desc, c.created_at asc`,
+      [id],
+    ),
+    user
+      ? sql<{ progress_sec: number }>("select progress_sec from watch_history where user_id = $1 and post_id = $2", [user.id, id])
+      : Promise.resolve([]),
+    listPosts({ viewerId: user?.id ?? null, category: post.category !== "Other" ? post.category : undefined, limit: 8 }),
+  ]);
+  const hidden = hiddenRows.length > 0;
+  const resumeSec = Number(historyRow[0]?.progress_sec ?? 0);
+
   return json({
     post,
     hidden,
+    resumeSec,
+    related: related.filter((r) => r.id !== post.id).slice(0, 6),
     viewer: user ? { id: user.id, username: user.username, isAdmin: user.isAdmin } : null,
     comments: comments.map((comment) => ({
       id: comment.id,
+      parentId: comment.parent_id,
+      isPinned: Boolean(comment.is_pinned),
       body: comment.body,
       gifUrl: comment.gif_url,
       gifPreview: comment.gif_preview,
@@ -47,6 +67,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       username: comment.username,
       displayName: comment.display_name,
       isSample: comment.is_sample,
+      avatarId: comment.avatar_media_id,
     })),
   });
 }
