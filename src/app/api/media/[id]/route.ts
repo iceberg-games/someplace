@@ -1,0 +1,51 @@
+import { currentUser } from "@/lib/auth";
+import { asBuffer, sql } from "@/lib/db";
+import { canViewMedia } from "@/lib/store";
+import { safeContentType, safeFilename } from "@/lib/uploads";
+
+export const runtime = "nodejs";
+
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const user = await currentUser();
+  const allowed = await canViewMedia(id, user?.id ?? null, Boolean(user?.isAdmin));
+  if (!allowed) return new Response("Not found", { status: 404 });
+  const rows = await sql<{ bytes: unknown; mime: string; filename: string; allow_download: boolean; owner_id: string; byte_size: number }>(
+    "select bytes, mime, filename, allow_download, owner_id, byte_size from media where id = $1",
+    [id],
+  );
+  const media = rows[0];
+  if (!media) return new Response("Not found", { status: 404 });
+  const url = new URL(request.url);
+  const wantsDownload = url.searchParams.get("download") === "1";
+  const owner = user?.id === media.owner_id || user?.isAdmin;
+  if (wantsDownload && !media.allow_download && !owner) return new Response("Downloads are off for this file.", { status: 403 });
+
+  const bytes = asBuffer(media.bytes);
+  const range = request.headers.get("range");
+  const contentType = safeContentType(media.mime);
+  const inline = contentType.startsWith("image/") || contentType.startsWith("video/") || contentType.startsWith("audio/");
+  const headers = new Headers({
+    "content-type": contentType,
+    "x-content-type-options": "nosniff",
+    "accept-ranges": "bytes",
+    "cache-control": "private, max-age=60",
+    "content-disposition": `${wantsDownload || !inline ? "attachment" : "inline"}; filename="${safeFilename(media.filename)}"`,
+  });
+
+  if (range) {
+    const match = /bytes=(\d*)-(\d*)/.exec(range);
+    if (match) {
+      const start = match[1] ? Number(match[1]) : 0;
+      const end = match[2] ? Number(match[2]) : bytes.length - 1;
+      if (start <= end && end < bytes.length) {
+        const slice = bytes.subarray(start, end + 1);
+        headers.set("content-range", `bytes ${start}-${end}/${bytes.length}`);
+        headers.set("content-length", String(slice.length));
+        return new Response(new Uint8Array(slice), { status: 206, headers });
+      }
+    }
+  }
+  headers.set("content-length", String(bytes.length));
+  return new Response(new Uint8Array(bytes), { status: 200, headers });
+}

@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: someplace
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /login
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: SOMEPLACE_ADMIN_CLAIM
+        generateValue: true
+      - key: KLIPY_API_KEY
+        sync: false
+      - key: GIPHY_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false

@@ -1,0 +1,8 @@
+node_modules
+.next
+.pglite
+public/__cursor/assets
+*.tsbuildinfo
+next-env.d.ts
+.env
+.env.*
