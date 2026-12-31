@@ -510,7 +510,7 @@ export async function uploadRoom(userId: string, extraBytes: number): Promise<st
   );
   const used = Number(rows[0]?.bytes ?? 0);
   const recent = Number(rows[0]?.recent ?? 0);
-  if (used + extraBytes > 200 * 1024 * 1024) return "You have reached the storage limit.";
-  if (recent >= 40) return "Please wait a moment and try again.";
+  if (used + extraBytes > 200 * 1024 * 1024) return "You have reached your storage limit (max 200 MB per account).";
+  if (recent >= 40) return "You have reached the upload limit (max 40 files per hour). Please try again later.";
   return null;
 }

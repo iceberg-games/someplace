@@ -3,10 +3,8 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import jpeg from "jpeg-js";
-import { PNG } from "pngjs";
 import { rateLimit } from "./http";
-import { BLOCK_FAILURE, BLOCK_VIOLATION } from "./limits";
-import { imageTooLarge } from "./uploads";
+import { BLOCK_VIOLATION } from "./limits";
 
 export type ScanScores = {
   porn: number;
@@ -25,20 +23,34 @@ export type ModerationDecision = {
   queue: boolean;
 };
 
-const HATE = [
-  "kill yourself",
-  "kys",
-  "nazi",
-  "heil hitler",
-  "gas the",
-  "rape",
+// Whole words and phrases only. Game violence, memes and fictional gore are allowed.
+const BLOCKED_TEXT = [
+  "porn",
+  "porno",
+  "pornography",
+  "pornographic",
   "child porn",
+  "childporn",
+  "child pornography",
   "csam",
+  "onlyfans leak",
+  "nude leak",
+  "nudes leak",
+  "send nudes",
+  "xxx video",
+  "sex video",
+  "explicit sex",
+  "explicit sexual",
+  "nude photos",
+  "nude pictures",
+  "rape video",
+  "real beheading",
+  "real execution video",
+  "real gore",
+  "real death video",
+  "snuff film",
+  "snuff video"
 ];
-
-const SEXUAL = ["porn", "onlyfans leak", "nude leak", "xxx video"];
-
-const GORE = ["beheading", "gore video", "dismember"];
 
 /** Distinctive franchise characters. Common words alone are not enough. */
 const CHARACTERS: { name: string; franchise: string }[] = [
@@ -77,12 +89,13 @@ function collapse(text: string): string {
 }
 
 export function textViolation(text: string): string | null {
-  const n = normalize(text);
-  for (const phrase of [...HATE, ...SEXUAL, ...GORE]) {
-    if (n.includes(phrase)) return phrase;
+  const n = " " + normalize(text) + " ";
+  for (const phrase of BLOCKED_TEXT) {
+    if (n.includes(" " + phrase + " ")) return phrase;
   }
   return null;
 }
+
 
 /** Check one: whole-phrase match of a distinctive character name. */
 export function copyrightCheckOne(text: string): string | null {
@@ -111,23 +124,14 @@ export function copyrightCheckTwo(text: string, filename: string): string | null
   return null;
 }
 
-function decodeImage(bytes: Buffer, mime: string): { width: number; height: number; data: Uint8Array } | null {
+
+function decodeJpeg(bytes: Buffer): { width: number; height: number; data: Uint8Array } | null {
   try {
-    if (imageTooLarge(bytes)) return null;
-    if (mime.includes("png") || bytes[0] === 0x89) {
-      const png = PNG.sync.read(bytes);
-      if (png.width * png.height > 4096 * 4096) return null;
-      return { width: png.width, height: png.height, data: png.data };
-    }
-    if (mime.includes("jpeg") || mime.includes("jpg") || bytes[0] === 0xff) {
-      const decoded = jpeg.decode(bytes, { useTArray: true, maxMemoryUsageInMB: 32 });
-      if (decoded.width * decoded.height > 4096 * 4096) return null;
-      return { width: decoded.width, height: decoded.height, data: decoded.data };
-    }
+    const decoded = jpeg.decode(bytes, { useTArray: true, maxMemoryUsageInMB: 32 });
+    return { width: decoded.width, height: decoded.height, data: decoded.data };
   } catch {
     return null;
   }
-  return null;
 }
 
 let modelPromise: Promise<{ classify: (input: import("@tensorflow/tfjs").Tensor3D) => Promise<{ className: string; probability: number }[]> }> | null = null;
@@ -154,92 +158,113 @@ async function classifyPixels(width: number, height: number, data: Uint8Array): 
     const tf = await import("@tensorflow/tfjs");
     const model = await loadModel();
     const channels = data.length === width * height * 4 ? 4 : 3;
-    const tensor = tf.tensor3d(data, [height, width, channels]);
+    const tensor = tf.tensor3d(new Uint8Array(data), [height, width, channels]);
     const rgb = channels === 4 ? tensor.slice([0, 0, 0], [-1, -1, 3]) : tensor;
-    if (!model) return null;
-    const predictions = await model.classify(rgb as import("@tensorflow/tfjs").Tensor3D);
-    tensor.dispose();
-    if (rgb !== tensor) rgb.dispose();
-    const scores: ScanScores = { porn: 0, hentai: 0, sexy: 0, neutral: 0, drawing: 0 };
-    for (const item of predictions) {
-      const key = item.className.toLowerCase() as keyof ScanScores;
-      if (key in scores) scores[key] = item.probability;
+    try {
+      if (!model) return null;
+      const predictions = await model.classify(rgb as import("@tensorflow/tfjs").Tensor3D);
+      const scores: ScanScores = { porn: 0, hentai: 0, sexy: 0, neutral: 0, drawing: 0 };
+      for (const item of predictions) {
+        const key = item.className.toLowerCase() as keyof ScanScores;
+        if (key in scores) scores[key] = item.probability;
+      }
+      return scores;
+    } finally {
+      tensor.dispose();
+      if (rgb !== tensor) rgb.dispose();
     }
-    return scores;
   } catch {
     return null;
   }
 }
 
-function unsafeScore(scores: ScanScores): number {
-  return Math.max(scores.porn, scores.hentai, scores.sexy * 0.85);
-}
-
-async function extractVideoFrames(bytes: Buffer): Promise<Buffer[]> {
+async function extractFrames(bytes: Buffer, kind: string): Promise<Buffer[]> {
   const dir = await mkdtemp(join(tmpdir(), "someplace-"));
   const input = join(dir, "clip.bin");
-  const { writeFile } = await import("node:fs/promises");
-  await writeFile(input, bytes);
-  const frames: Buffer[] = [];
   try {
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(input, bytes);
+    const animated = kind === "video" || bytes.subarray(0, 3).toString() === "GIF" ||
+      (bytes.subarray(0, 4).toString() === "RIFF" && bytes.subarray(8, 12).toString() === "WEBP");
+    const filter = animated
+      ? "select='isnan(prev_selected_t)+gte(t-prev_selected_t,1)',scale=224:224"
+      : "scale=224:224";
     await new Promise<void>((resolve, reject) => {
       const child = spawn(
         "ffmpeg",
-        ["-y", "-i", input, "-vf", "fps=1,scale=224:224", "-frames:v", "4", join(dir, "f%d.jpg")],
+        ["-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file,pipe", "-i", input,
+          "-an", "-vf", filter, "-fps_mode", "passthrough", "-frames:v", animated ? "4" : "1",
+          join(dir, "f%d.jpg")],
         { stdio: "ignore" },
       );
       const timer = setTimeout(() => {
         child.kill("SIGKILL");
         reject(new Error("ffmpeg timeout"));
-      }, 20000);
+      }, 10000);
       child.on("error", (error) => {
         clearTimeout(timer);
         reject(error);
       });
-      child.on("exit", (code) => {
+      child.on("close", (code) => {
         clearTimeout(timer);
         if (code === 0) resolve();
         else reject(new Error("ffmpeg failed"));
       });
     });
+    const frames: Buffer[] = [];
     for (let i = 1; i <= 4; i++) {
       try {
-        frames.push(await readFile(join(dir, `f${i}.jpg`)));
+        frames.push(await readFile(join(dir, "f" + i + ".jpg")));
       } catch {
         break;
       }
     }
+    return frames;
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-  return frames;
 }
 
-async function openaiModerate(bytes: Buffer, mime: string): Promise<string | null> {
+type Scan = { clear: string | null; uncertain: string | null; failed: boolean };
+
+async function openaiModerate(bytes: Buffer, scan: Scan): Promise<void> {
   const key = process.env.OPENAI_API_KEY?.trim();
-  if (!key) return null;
-  if (!mime.startsWith("image/")) return null;
-  if (!rateLimit("openai-moderation", 40, 60 * 60_000)) return null;
-  const response = await fetch("https://api.openai.com/v1/moderations", {
-    method: "POST",
-    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      model: "omni-moderation-latest",
-      input: [{ type: "image_url", image_url: { url: `data:${mime};base64,${bytes.toString("base64")}` } }],
-    }),
-  });
-  if (!response.ok) throw new Error("moderation api failed");
-  const body = (await response.json()) as {
-    results?: { flagged?: boolean; categories?: Record<string, boolean> }[];
-  };
-  const result = body.results?.[0];
-  if (!result?.flagged) return null;
-  const cats = result.categories ?? {};
-  const hit = Object.entries(cats).find(([, value]) => value)?.[0] ?? "flagged";
-  return hit;
+  if (!key) return;
+  if (!rateLimit("openai-moderation", 40, 60 * 60_000)) {
+    scan.failed = true;
+    return;
+  }
+  try {
+    const response = await fetch("https://api.openai.com/v1/moderations", {
+      method: "POST",
+      headers: { authorization: "Bearer " + key, "content-type": "application/json" },
+      signal: AbortSignal.timeout(8000),
+      body: JSON.stringify({
+        model: "omni-moderation-latest",
+        input: [{ type: "image_url", image_url: { url: "data:image/jpeg;base64," + bytes.toString("base64") } }],
+      }),
+    });
+    if (!response.ok) throw new Error("moderation api failed");
+    const body = (await response.json()) as {
+      results?: { flagged?: boolean; categories?: Record<string, boolean>; category_scores?: Record<string, number> }[];
+    };
+    const result = body.results?.[0];
+    if (!result) throw new Error("moderation api returned no result");
+    const cats = result.categories ?? {};
+    for (const category of ["sexual", "sexual/minors"]) {
+      if (cats[category]) {
+        const score = result.category_scores?.[category];
+        if (score === undefined || score >= 0.85) scan.clear = "second check: " + category;
+        else scan.uncertain = "second check: " + category;
+      }
+    }
+    if (cats["violence/graphic"]) scan.uncertain = "Possible graphic violence; may be a game or meme.";
+  } catch {
+    scan.failed = true;
+  }
 }
 
-export async function moderateUpload(input: {
+export type ModerationInput = {
   body: string;
   filename: string;
   mime: string;
@@ -247,130 +272,107 @@ export async function moderateUpload(input: {
   bytes: Buffer;
   declaredOriginal: boolean;
   declaredRights: boolean;
-}): Promise<ModerationDecision> {
-  const text = `${input.body} ${input.filename}`;
-  const textHit = textViolation(text);
-  const copyOne = copyrightCheckOne(text);
-  const copyTwo = copyrightCheckTwo(input.body, input.filename);
+};
 
-  let visualOne: string | null = null;
-  let visualTwo: string | null = null;
-  let modelFailed = false;
+function allowed(reason = "Checks passed.", queue = false, checkOne = "", checkTwo = ""): ModerationDecision {
+  return { status: "published", message: null, reason, checkOne, checkTwo, queue };
+}
 
-  try {
-    const frames: { bytes: Buffer; mime: string }[] = [];
-    if (input.kind === "image" || input.mime.startsWith("image/")) {
-      frames.push({ bytes: input.bytes, mime: input.mime });
-    } else if (input.kind === "video") {
-      const extracted = await extractVideoFrames(input.bytes);
-      if (extracted.length === 0) modelFailed = true;
-      for (const frame of extracted) frames.push({ bytes: frame, mime: "image/jpeg" });
-    }
-
-    for (const frame of frames) {
-      const decoded = decodeImage(frame.bytes, frame.mime);
-      if (!decoded) {
-        modelFailed = true;
-        continue;
-      }
-      const scores = await classifyPixels(decoded.width, decoded.height, decoded.data);
-      if (!scores) {
-        modelFailed = true;
-        continue;
-      }
-      if (unsafeScore(scores) >= 0.72) visualOne = `nsfw ${unsafeScore(scores).toFixed(2)}`;
-      const api = await openaiModerate(frame.bytes, frame.mime);
-      if (api) visualTwo = api;
-    }
-  } catch {
-    modelFailed = true;
-  }
-
+async function scanUpload(input: ModerationInput, textHit: string | null): Promise<ModerationDecision> {
   if (textHit) {
     return {
       status: "blocked",
       message: BLOCK_VIOLATION,
-      reason: `Text matched a blocked phrase (${textHit}).`,
+      reason: "Text matched a blocked phrase (" + textHit + ").",
       checkOne: textHit,
       checkTwo: "text-rules",
       queue: false,
     };
   }
 
-  const visualAgree = Boolean(visualOne && (visualTwo || visualOne));
-  // Nudity: the on-device model is check one. A second signal is the optional moderation API,
-  // or a second frame that also scores unsafe. One strong model hit on a still is enough to hold,
-  // and two agreeing signals block.
-  if (visualOne && visualTwo) {
-    return {
-      status: "blocked",
-      message: BLOCK_VIOLATION,
-      reason: "Two checks agreed the upload is not allowed.",
-      checkOne: visualOne,
-      checkTwo: visualTwo,
-      queue: false,
-    };
-  }
-  if (visualOne && !visualTwo) {
-    return {
-      status: "review",
-      message: null,
-      reason: "The safety model flagged this upload. A second check did not confirm it, so it is waiting for review.",
-      checkOne: visualOne,
-      checkTwo: visualTwo ?? "no second visual confirmation",
-      queue: true,
-    };
-  }
+  const text = input.body + " " + input.filename;
+  const copyOne = copyrightCheckOne(text);
+  const copyTwo = copyrightCheckTwo(input.body, input.filename);
+  const scan: Scan = { clear: null, uncertain: null, failed: false };
 
-  if (copyOne && copyTwo) {
-    if (input.declaredOriginal || input.declaredRights) {
-      return {
-        status: "review",
-        message: null,
-        reason: `Both copyright checks named ${copyOne}, and the uploader declared it as their own or licensed work.`,
-        checkOne: copyOne,
-        checkTwo: copyTwo,
-        queue: true,
-      };
+  try {
+    const visual = input.kind === "image" || input.kind === "video" || input.mime.startsWith("image/");
+    if (visual) {
+      let frames: Buffer[] = [];
+      try {
+        frames = await extractFrames(input.bytes, input.kind);
+      } catch {
+        scan.failed = true;
+      }
+      if (!frames.length) scan.failed = true;
+      for (const frame of frames) {
+        const decoded = decodeJpeg(frame);
+        const scores = decoded ? await classifyPixels(decoded.width, decoded.height, decoded.data) : null;
+        if (!scores) {
+          scan.failed = true;
+        } else {
+          // Ignore the broad "sexy" category: it often flags ordinary photos and drawings.
+          const explicit = Math.max(scores.porn, scores.hentai);
+          if (explicit >= 0.9) scan.clear = "nsfw " + explicit.toFixed(2);
+          else if (explicit >= 0.72) scan.uncertain = "uncertain nsfw " + explicit.toFixed(2);
+        }
+        await openaiModerate(frame, scan);
+        if (scan.clear) break;
+      }
     }
+  } catch {
+    scan.failed = true;
+  }
+
+  if (scan.clear) {
     return {
       status: "blocked",
       message: BLOCK_VIOLATION,
-      reason: `Both copyright checks agreed this looks like ${copyOne}.`,
-      checkOne: copyOne,
-      checkTwo: copyTwo,
-      queue: false,
-    };
-  }
-
-  if (copyOne || copyTwo) {
-    return {
-      status: "review",
-      message: null,
-      reason: "Only one copyright check flagged this, so it was not removed.",
-      checkOne: copyOne ?? "",
-      checkTwo: copyTwo ?? "",
+      reason: "The safety check found clear sexual or nude content.",
+      checkOne: scan.clear,
+      checkTwo: scan.uncertain ?? "",
       queue: true,
     };
   }
-
-  if (modelFailed && (input.kind === "video" || input.kind === "image")) {
-    return {
-      status: "failed",
-      message: BLOCK_FAILURE,
-      reason: "The safety check could not finish.",
-      checkOne: "",
-      checkTwo: "",
-      queue: false,
-    };
+  if (copyOne || copyTwo) {
+    return allowed(
+      "Possible copyrighted character (" + (copyOne ?? copyTwo) + "). Published and flagged for admin review because it may be the user's own.",
+      true, copyOne ?? "", copyTwo ?? "",
+    );
   }
+  if (scan.uncertain) return allowed("The safety check was unsure. Published and flagged for admin review.", true, scan.uncertain);
+  if (scan.failed) return allowed("The safety check could not finish. Published and flagged for admin review.", true);
+  return allowed();
+}
 
-  return {
-    status: "published",
-    message: null,
-    reason: "Checks passed.",
-    checkOne: visualOne ?? "",
-    checkTwo: copyTwo ?? "",
-    queue: false,
-  };
+/** Moderation errors and timeouts never prevent an otherwise valid upload. */
+export async function moderateUpload(input: ModerationInput, timeoutMs = 20000): Promise<ModerationDecision> {
+  let textHit: string | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    textHit = textViolation(input.body + " " + input.filename);
+    const timeout = new Promise<ModerationDecision>((resolve) => {
+      timer = setTimeout(() => resolve(allowed("The safety check timed out. Published and flagged for admin review.", true)), timeoutMs);
+    });
+    return await Promise.race([scanUpload(input, textHit), timeout]);
+  } catch {
+    if (textHit) {
+      return { status: "blocked", message: BLOCK_VIOLATION, reason: "Text matched a blocked phrase.", checkOne: textHit, checkTwo: "text-rules", queue: false };
+    }
+    return allowed("The safety check could not finish. Published and flagged for admin review.", true);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export async function safeModerateUpload(input: ModerationInput, timeoutMs?: number): Promise<ModerationDecision> {
+  try {
+    const decision = await moderateUpload(input, timeoutMs);
+    if (decision.status === "review" || decision.status === "failed") {
+      return allowed(decision.reason, true, decision.checkOne, decision.checkTwo);
+    }
+    return decision;
+  } catch {
+    return allowed("The safety check could not finish. Published and flagged for admin review.", true);
+  }
 }

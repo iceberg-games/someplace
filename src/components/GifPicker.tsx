@@ -17,7 +17,7 @@ export function GifPicker({ onPick }: { onPick: (gif: GifChoice) => void }) {
           setNote(data.note ?? "");
           setItems(data.items ?? []);
         })
-        .catch(() => setNote("Something went wrong"));
+        .catch(() => setNote("Couldn't load GIFs. Check your connection and try again."));
     }, 200);
     return () => clearTimeout(handle);
   }, [q]);

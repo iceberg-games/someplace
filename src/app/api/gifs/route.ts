@@ -13,6 +13,6 @@ export async function GET(request: Request) {
     const result = await searchGifs(q, user?.id ?? "guest");
     return json(result);
   } catch {
-    return bad("Something went wrong", 502);
+    return bad("Couldn't load GIFs. Please try again.", 502);
   }
 }

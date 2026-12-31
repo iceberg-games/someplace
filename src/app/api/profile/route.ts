@@ -1,8 +1,9 @@
 import { currentUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { assertSameOrigin, bad, json } from "@/lib/http";
-import { LIMITS } from "@/lib/limits";
-import { moderateUpload } from "@/lib/moderation";
+import { BLOCK_FAILURE, LIMITS } from "@/lib/limits";
+import { safeModerateUpload } from "@/lib/moderation";
+import { prepareUpload, readUploadForm, UploadError } from "@/lib/prepare-upload";
 import { ensureProfile, uploadRoom } from "@/lib/store";
 import {
   DEFAULT_SECTIONS,
@@ -12,7 +13,6 @@ import {
   type ProfileCustomization,
   type Theme,
 } from "@/lib/theme";
-import { classifyUpload, imageTooLarge, sniff } from "@/lib/uploads";
 
 export const runtime = "nodejs";
 
@@ -23,7 +23,12 @@ export async function POST(request: Request) {
   if (!session) return bad("Sign in to edit your profile.", 401);
   const user = session;
   await ensureProfile(user.id);
-  const form = await request.formData();
+  let form: FormData;
+  try {
+    form = await readUploadForm(request);
+  } catch (error) {
+    return bad(error instanceof UploadError ? error.message : "The upload could not be read. Please try again.");
+  }
 
   const displayName = String(form.get("displayName") ?? user.displayName).trim().slice(0, 40) || user.displayName;
   const bio = String(form.get("bio") ?? "").slice(0, LIMITS.bio);
@@ -106,43 +111,41 @@ export async function POST(request: Request) {
   ) {
     const file = form.get(field);
     if (!(file instanceof File) || file.size === 0) return;
-    const bytes = Buffer.from(await file.arrayBuffer());
-    const classified = classifyUpload(file.name, file.type, bytes.length);
-    if ("error" in classified) throw new Error(classified.error);
-    if (slot === "song_media_id" && classified.kind !== "audio") throw new Error("Profile songs need an audio file.");
+    const upload = await prepareUpload(file);
+    const classified = upload;
+    if (slot === "song_media_id" && classified.kind !== "audio") throw new UploadError("Profile songs need an audio file.");
     if (slot === "banner_media_id" && classified.kind !== "image" && classified.kind !== "video") {
-      throw new Error("Banners need an image or video file.");
+      throw new UploadError("Banners need an image or video file.");
     }
     if ((slot === "avatar_media_id" || slot === "background_media_id") && classified.kind !== "image") {
-      throw new Error("Pictures need an image file.");
+      throw new UploadError("Pictures need an image file.");
     }
-    if (!sniff(bytes, classified.kind, file.name)) throw new Error("That file did not look right.");
-    if (classified.kind === "image" && imageTooLarge(bytes)) throw new Error("That image is too large to check.");
+    const bytes = upload.bytes;
     const room = await uploadRoom(user.id, bytes.length);
-    if (room) throw new Error(room);
-    const decision = await moderateUpload({
-      body: `${displayName} ${bio}`,
-      filename: file.name,
+    if (room) throw new UploadError(room);
+    const decision = await safeModerateUpload({
+      body: displayName + " " + bio,
+      filename: upload.filename,
       mime: classified.mime,
       kind: classified.kind,
       bytes,
       declaredOriginal: form.get("declaredOriginal") === "true",
       declaredRights: form.get("declaredRights") === "true",
     });
-    if (decision.status === "blocked" || decision.status === "failed") {
-      throw new Error(decision.message || "Something went wrong");
+    if (decision.status === "blocked") {
+      throw new UploadError(decision.message || BLOCK_FAILURE);
     }
     const id = crypto.randomUUID();
     await sql(
       `insert into media (id, owner_id, kind, mime, filename, bytes, byte_size, allow_download)
        values ($1,$2,$3,$4,$5,$6,$7,false)`,
-      [id, user.id, classified.kind, classified.mime, file.name.slice(0, 120), bytes, bytes.length],
+      [id, user.id, classified.kind, classified.mime, upload.filename.slice(-120), bytes, bytes.length],
     );
     await sql(`update profiles set ${slot} = $2 where user_id = $1`, [user.id, id]);
-    if (decision.status === "review") {
+    if (decision.queue) {
       await sql(
         `insert into moderation_items (id, media_id, author_id, kind, reason, check_one, check_two, status)
-         values ($1,$2,$3,$4,$5,$6,$7,'open')`,
+         values ($1,$2,$3,$4,$5,$6,$7,'flagged')`,
         [crypto.randomUUID(), id, user.id, classified.kind, decision.reason, decision.checkOne, decision.checkTwo],
       );
     }
@@ -154,7 +157,9 @@ export async function POST(request: Request) {
     await saveFile("song", "song_media_id");
     await saveFile("backgroundImage", "background_media_id");
   } catch (error) {
-    return bad(error instanceof Error ? error.message : "Something went wrong");
+    if (error instanceof UploadError) return bad(error.message);
+    console.error("Profile upload failed", error instanceof Error ? error.message : "unknown error");
+    return bad("We couldn't save your profile file because of a server problem. Please try again.", 500);
   }
 
   if (form.get("clearBackgroundImage") === "true") {

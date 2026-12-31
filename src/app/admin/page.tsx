@@ -276,7 +276,7 @@ export default function AdminPage() {
               <div className="stack">
                 {data.items.map((item) => (
                   <div key={item.id} className="card stack">
-                    <strong>@{item.username} · {item.kind} · {item.status}</strong>
+                    <strong>@{item.username} · {item.kind} · {item.status === "flagged" ? "published, flagged for review" : item.status}</strong>
                     <p style={{ margin: 0 }}>{item.reason}</p>
                     <p className="muted" style={{ margin: 0 }}>Check one: {item.check_one || "—"} · Check two: {item.check_two || "—"}</p>
                     <div className="row">

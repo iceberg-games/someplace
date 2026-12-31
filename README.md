@@ -23,7 +23,7 @@ The dev server uses a local PGlite database in `.pglite/`. Sample profiles are f
 
 ## Checks
 
-Uploads are reviewed before they are published. The safety model runs on the server with NSFWJS. Copyright names need two agreeing checks before a post is blocked.
+Uploads are reviewed before they are published. The safety model runs on the server with NSFWJS. If the check fails or is unsure, the upload is allowed and flagged. Possible copyrighted characters are only flagged for admin review.
 
 Tenor's GIF API was discontinued on June 30, 2026. Live GIF search uses `KLIPY_API_KEY`, or `GIPHY_API_KEY` if that is the key you add. Without a key, the picker shows sample GIFs.
 
