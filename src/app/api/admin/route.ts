@@ -47,7 +47,7 @@ export async function GET() {
        order by d.created_at desc limit 40`,
     ),
     sql(
-      `select id, username, display_name, google_email, is_admin, is_owner, is_tester, is_banned, ban_reason, is_sample, created_at
+      `select id, username, display_name, google_email, is_admin, is_owner, is_tester, profile_locked, is_banned, ban_reason, is_sample, created_at
        from users
        order by created_at desc limit 80`,
     ),
@@ -128,6 +128,13 @@ export async function POST(request: Request) {
     return json({ ok: true });
   }
   if (body?.action === "remove-decoration") {
+    if (!user.isOwner) {
+      const targets = await sql<{ is_owner: boolean; username: string }>(
+        "select u.is_owner, u.username from profile_decorations d join users u on u.id = d.target_user_id where d.id = $1", [id]);
+      if (targets[0] && (targets[0].is_owner || targets[0].username.toLowerCase() === "spof")) {
+        return bad("Admins can't change the owner's profile.", 403);
+      }
+    }
     await sql("delete from profile_decorations where id = $1", [id]);
     return json({ ok: true });
   }

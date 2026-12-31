@@ -1,3 +1,4 @@
+import { createBanNotice } from "@/lib/ban-notice";
 import { createSession } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { isOwnerGoogleEmail, verifyGoogleIdToken } from "@/lib/google";
@@ -65,7 +66,10 @@ export async function POST(request: Request) {
 
   if (existing[0]) {
     const user = existing[0];
-    if (user.is_banned) return bad("This account has been banned.", 403);
+    if (user.is_banned) {
+      await createBanNotice(user.id);
+      return bad("This account has been banned.", 403);
+    }
     if (owner && (!user.is_admin || !user.is_owner)) {
       await sql("update users set is_admin = true, is_owner = true, google_email = $2 where id = $1", [user.id, email]);
     } else {

@@ -1,3 +1,4 @@
+import { profileLockResponse } from "@/lib/profile-lock";
 import { currentUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { assertSameOrigin, bad, json } from "@/lib/http";
@@ -27,6 +28,8 @@ export async function POST(request: Request) {
   );
   const target = targetRows[0];
   if (!target || target.is_banned) return bad("Profile not found.", 404);
+  const locked = await profileLockResponse(target.id);
+  if (locked) return locked;
   if (target.id === user.id) return bad("Use Style Studio to customize your own profile.");
   if (!target.allow_friend_decorations) return bad("This person has turned off friend decorations.", 403);
   if (!(await areFriends(user.id, target.id))) {
@@ -94,6 +97,16 @@ export async function PATCH(request: Request) {
     return bad("Not allowed.", 403);
   }
 
+  if (!user.isOwner && user.isAdmin && dec.target_user_id !== user.id) {
+    const ownerTarget = await sql<{ is_owner: boolean; username: string }>("select is_owner, username from users where id = $1", [dec.target_user_id]);
+    if (ownerTarget[0] && (ownerTarget[0].is_owner || ownerTarget[0].username.toLowerCase() === "spof")) {
+      return bad("Admins can't change the owner's profile.", 403);
+    }
+  }
+  if (!(user.isAdmin || user.isOwner) || dec.target_user_id === user.id) {
+    const locked = await profileLockResponse(dec.target_user_id);
+    if (locked) return locked;
+  }
   if (body?.action === "remove") {
     await sql("delete from profile_decorations where id = $1", [id]);
     return json({ ok: true });

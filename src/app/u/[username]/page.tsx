@@ -1,6 +1,7 @@
 "use client";
 
 import { ResetProfileButton } from "@/components/ResetProfileButton";
+import { ProfileModerationControls } from "@/components/ProfileModerationControls";
 
 import { Avatar } from "@/components/Avatar";
 
@@ -43,6 +44,7 @@ type Profile = {
   isSample: boolean;
   isOwner?: boolean;
   isTester?: boolean;
+  profileLocked?: boolean;
   isAdmin?: boolean;
   isFoundingMember?: boolean;
   memberNumber?: number | null;
@@ -252,6 +254,7 @@ export default function ProfilePage() {
 
           {(me?.isAdmin || me?.isOwner) && (me.isOwner || !(profile.isOwner || profile.username.toLowerCase() === "spof")) ? (
             <div className="row">
+              <ProfileModerationControls id={profile.id} username={profile.username} locked={Boolean(profile.profileLocked)} onDone={() => load()} />
               <ResetProfileButton
                 id={profile.id}
                 username={profile.username}

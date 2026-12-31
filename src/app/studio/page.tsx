@@ -1,6 +1,8 @@
 "use client";
 
 import { Avatar, refreshAvatars } from "@/components/Avatar";
+import { StudioLockNotice } from "@/components/StudioLockNotice";
+import { AvatarOverlayPicker } from "@/components/AvatarOverlayPicker";
 import { GifPicker, type GifChoice } from "@/components/GifPicker";
 
 import Link from "next/link";
@@ -41,6 +43,7 @@ type StudioProfile = {
   bannerId: string | null;
   isOwner?: boolean;
   isTester?: boolean;
+  profileLocked?: boolean;
   username: string;
   displayName: string;
   bio: string;
@@ -234,6 +237,8 @@ function StudioInner() {
           <Link className="btn sm" href={`/u/${profile.username}`}>View Channel</Link>
         </div>
 
+        <StudioLockNotice initialLocked={Boolean(profile.profileLocked)} />
+
         <div className="chip-row">
           <button type="button" className={`chip${tab === "theme" ? " active" : ""}`} onClick={() => setTab("theme")}>🎨 Colors & Display</button>
           <button type="button" className={`chip${tab === "effects" ? " active" : ""}`} onClick={() => setTab("effects")}>✨ Frames, Effects & CSS-Lite</button>
@@ -414,6 +419,8 @@ function StudioInner() {
                 preview
                 username={profile.username}
                 frame={custom.avatarFrame}
+                overlay={custom.avatarOverlay}
+                tester={Boolean(profile.isTester)}
                 src={pickedGifs.avatar?.url ?? localImages.avatar ?? (profile.avatarId ? "/api/media/" + profile.avatarId : null)}
               />
               <div>
@@ -423,6 +430,14 @@ function StudioInner() {
                 <div className="muted">Live preview of your frame & name effect</div>
               </div>
             </div>
+
+            <AvatarOverlayPicker
+              value={custom.avatarOverlay}
+              onChange={(avatarOverlay) => setCustom((c) => ({ ...c, avatarOverlay }))}
+              username={profile.username}
+              frame={custom.avatarFrame}
+              src={pickedGifs.avatar?.url ?? localImages.avatar ?? (profile.avatarId ? "/api/media/" + profile.avatarId : null)}
+            />
 
             <h3>Visual Style & Safe CSS-Lite Controls</h3>
             <div className="row">
@@ -573,7 +588,7 @@ function StudioInner() {
                   return gif ? (
                     <div key={slot} className="row">
                       {slot === "avatar" ? (
-                        <Avatar large preview username={profile.username} frame={custom.avatarFrame} src={gif.url} />
+                        <Avatar large preview username={profile.username} frame={custom.avatarFrame} overlay={custom.avatarOverlay} tester={Boolean(profile.isTester)} src={gif.url} />
                       ) : <img src={gif.url} alt="Selected banner GIF" style={{ width: 160, height: 70, objectFit: "cover", borderRadius: 10 }} />}
                       <span>GIF selected for {slot}. Click Save Profile to apply.</span>
                       <button type="button" className="btn sm" onClick={() => setPickedGifs((prev) => ({ ...prev, [slot]: undefined }))}>Remove selection</button>

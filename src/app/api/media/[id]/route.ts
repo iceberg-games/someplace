@@ -12,8 +12,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const user = await currentUser();
   const allowed = await canViewMedia(id, user?.id ?? null, Boolean(user?.isAdmin));
   if (!allowed) return new Response("Not found", { status: 404 });
-  const rows = await sql<{ bytes: unknown; mime: string; filename: string; allow_download: boolean; owner_id: string; byte_size: number }>(
-    "select bytes, mime, filename, allow_download, owner_id, byte_size from media where id = $1",
+  const rows = await sql<{ bytes: unknown; mime: string; filename: string; allow_download: boolean; owner_id: string; byte_size: number; moderator_avatar: boolean }>(
+    "select bytes, mime, filename, allow_download, owner_id, byte_size, moderator_avatar from media where id = $1",
     [id],
   );
   const media = rows[0];
@@ -26,7 +26,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   let bytes = asBuffer(media.bytes);
   let servedMime = media.mime;
   let checkedAnimation = false;
-  if (isAnimatedImage(bytes, media.mime)) {
+  if (!media.moderator_avatar && isAnimatedImage(bytes, media.mime)) {
     const profiles = await sql<{ user_id: string }>(
       "select user_id from profiles where avatar_media_id = $1 or banner_media_id = $1",
       [id],

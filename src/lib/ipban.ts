@@ -59,7 +59,17 @@ export async function banUserWithIps(
       recordedIps += 1;
     }
   }
-  await sql("delete from sessions where user_id = $1", [targetUserId]);
+  // Retain only notice tokens; the actual login sessions are still removed.
+  await sql(
+    `with saved as (
+       insert into ban_notices (token_hash, user_id, expires_at)
+       select token_hash, user_id, expires_at from sessions
+       where user_id = $1 and expires_at > now()
+       on conflict (token_hash) do nothing
+     )
+     delete from sessions where user_id = $1`,
+    [targetUserId],
+  );
   return { recordedIps };
 }
 
@@ -69,4 +79,5 @@ export async function unbanUser(targetUserId: string): Promise<void> {
     [targetUserId],
   );
   await sql("delete from banned_ips where user_id = $1", [targetUserId]);
+  await sql("delete from ban_notices where user_id = $1", [targetUserId]);
 }

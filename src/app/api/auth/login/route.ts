@@ -1,3 +1,4 @@
+import { createBanNotice } from "@/lib/ban-notice";
 import { createSession, verifyPassword } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { assertSameOrigin, bad, clientKey, json, rateLimit } from "@/lib/http";
@@ -22,7 +23,10 @@ export async function POST(request: Request) {
   if (!user || !user.password_hash || !(await verifyPassword(password, user.password_hash))) {
     return bad("Those details did not match.", 401);
   }
-  if (user.is_banned) return bad("This account has been banned.", 403);
+  if (user.is_banned) {
+    await createBanNotice(user.id);
+    return bad("This account has been banned.", 403);
+  }
   await createSession(user.id, request);
   return json({ ok: true });
 }

@@ -1,3 +1,4 @@
+import { sanitizeAvatarOverlay, type AvatarOverlay } from './avatar-overlays';
 export type Theme = {
   id: string;
   name: string;
@@ -36,6 +37,7 @@ export type ProfileCustomization = {
   tickerEffect: TickerEffect;
   tickerDirection: "left" | "right";
   avatarFrame: AvatarFrame;
+  avatarOverlay: AvatarOverlay;
   nameEffect: NameEffect;
   borderWidth: number;
   glowIntensity: number;
@@ -78,6 +80,7 @@ export const DEFAULT_CUSTOMIZATION: ProfileCustomization = {
   tickerEffect: "scroll",
   tickerDirection: "left",
   avatarFrame: "none",
+  avatarOverlay: "none",
   nameEffect: "none",
   borderWidth: 1,
   glowIntensity: 0,
@@ -114,6 +117,7 @@ export const PROFILE_BADGES: { id: string; label: string; emoji: string }[] = [
   { id: "builder", label: "Builder", emoji: "🛠️" },
   { id: "memes", label: "Meme Lord", emoji: "😂" },
   { id: "og", label: "OG", emoji: "⭐" },
+  { id: "tester", label: "Official Tester", emoji: "🧪" },
 ];
 
 export const FRIEND_STICKERS = ["✨", "🌈", "🔥", "🎮", "🎵", "💖", "👾", "⭐", "🦋", "🍀", "⚡", "🪩", "🎨", "🧊", "👑", "🚀"];
@@ -415,6 +419,7 @@ export function sanitizeCustomization(input: Partial<ProfileCustomization> | nul
     cursorEffect: cursors.includes(input?.cursorEffect as CursorEffect) ? (input!.cursorEffect as CursorEffect) : "none",
     tickerEffect: tickerEffects.includes(input?.tickerEffect as TickerEffect) ? (input!.tickerEffect as TickerEffect) : "scroll",
     tickerDirection: input?.tickerDirection === "right" ? "right" : "left",
+    avatarOverlay: sanitizeAvatarOverlay(input?.avatarOverlay),
     avatarFrame: frames.includes(input?.avatarFrame as AvatarFrame) ? (input!.avatarFrame as AvatarFrame) : "none",
     nameEffect: nameEffects.includes(input?.nameEffect as NameEffect) ? (input!.nameEffect as NameEffect) : "none",
     borderWidth: clamp(input?.borderWidth, 1, 6, 1),

@@ -1,3 +1,4 @@
+import { profileLockResponse } from "@/lib/profile-lock";
 import { isOwnerFrameAccount } from "@/lib/perks";
 import { currentUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
@@ -43,6 +44,8 @@ export async function POST(request: Request) {
   if (blocked) return blocked;
   const user = await currentUser();
   if (!user) return bad("Sign in first.", 401);
+  const locked = await profileLockResponse(user.id);
+  if (locked) return locked;
   const body = (await request.json().catch(() => null)) as {
     action?: "publish" | "use" | "delete";
     id?: string;

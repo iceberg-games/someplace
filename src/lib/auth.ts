@@ -50,6 +50,9 @@ export async function createSession(userId: string, request?: Request): Promise<
     [crypto.randomUUID(), userId, hashToken(token), expires.toISOString(), ip, ua],
   );
   const jar = await cookies();
+  if (jar.get("someplace_ban_notice")) {
+    jar.set("someplace_ban_notice", "", { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", expires: new Date(0) });
+  }
   jar.set(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",

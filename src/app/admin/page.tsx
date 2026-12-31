@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ResetProfileButton } from "@/components/ResetProfileButton";
+import { ProfileModerationControls } from "@/components/ProfileModerationControls";
 import { Avatar, refreshAvatars } from "@/components/Avatar";
 import { Shell } from "@/components/Shell";
 import { api } from "@/lib/client";
@@ -25,6 +26,7 @@ type AdminData = {
     is_admin: boolean;
     is_owner: boolean;
     is_tester: boolean;
+    profile_locked: boolean;
     is_banned: boolean;
     ban_reason: string | null;
     is_sample: boolean;
@@ -193,11 +195,15 @@ export default function AdminPage() {
                         {u.is_tester ? "Revoke tester" : "Grant tester"}
                       </button>
                       {u.is_owner && data.isOwner ? (
+                        <ProfileModerationControls id={u.id} username={u.username} locked={Boolean(u.profile_locked)} onDone={() => load()} />
+                      ) : null}
+                      {u.is_owner && data.isOwner ? (
                         <ResetProfileButton id={u.id} username={u.username} onDone={() => { setNote("Reset @" + u.username + " to the default profile."); load(); }} />
                       ) : null}
                     </div>
                     {!u.is_owner ? (
                       <div className="row">
+                        {(data.isOwner || u.username.toLowerCase() !== "spof") ? <ProfileModerationControls id={u.id} username={u.username} locked={Boolean(u.profile_locked)} onDone={() => load()} /> : null}
                         <ResetProfileButton id={u.id} username={u.username} onDone={() => { setNote("Reset @" + u.username + " to the default profile."); load(); }} />
                         {u.is_banned ? (
                           <button

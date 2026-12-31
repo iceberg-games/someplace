@@ -44,6 +44,25 @@ export async function POST(request: Request) {
     return json({ ok: true, isTester: grant });
   }
 
+  if (body.action === "lock-profile" || body.action === "unlock-profile") {
+    if (targetOwner && !user.isOwner) return bad("Admins can't lock or unlock the owner's profile.", 403);
+    const locked = body.action === "lock-profile";
+    const rows = await sql(
+      `with changed as (
+         update users set profile_locked = $2
+         where id = $1 and ($7::boolean or (is_owner = false and lower(username) <> 'spof'))
+         returning id
+       )
+       insert into moderation_log (id, actor_id, actor_username, target_id, target_username, action, details)
+       select $3::uuid, $4::uuid, $5, changed.id, $6, $8, $9 from changed
+       returning id`,
+      [target.id, locked, crypto.randomUUID(), user.id, user.username, target.username, user.isOwner,
+       body.action, locked ? "Locked profile editing" : "Unlocked profile editing"],
+    );
+    if (!rows.length) return bad("Couldn't change profile editing permissions.", 403);
+    return json({ ok: true, locked });
+  }
+
   if (body.action !== "reset-profile") return bad("Unknown action.");
   if (targetOwner && !user.isOwner) return bad("Admins can't reset the owner's profile.", 403);
   if (body.confirm !== true) return bad("Confirm that you want to reset this profile.");

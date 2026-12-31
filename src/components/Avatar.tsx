@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
+import { AvatarOverlayArt } from "./AvatarOverlay";
+import { sanitizeAvatarOverlay, type AvatarOverlay } from "@/lib/avatar-overlays";
 
-type Decoration = { username: string; avatarId: string | null; frame: string; tester: boolean; isTester: boolean };
+type Decoration = { username: string; avatarId: string | null; frame: string; overlay?: string; tester: boolean; isTester: boolean };
 const cache = new Map<string, { value: Decoration | null; at: number }>();
 const pending = new Map<string, ((d: Decoration | null) => void)[]>();
 let timer: number | null = null;
@@ -53,7 +55,9 @@ export function Avatar({
   large = false,
   radius,
   preview = false,
+  overlay,
 }: {
+  overlay?: AvatarOverlay;
   src?: string | null;
   size?: number;
   frame?: string | null;
@@ -99,6 +103,7 @@ export function Avatar({
   const chosen = frame ?? data?.frame ?? (key === "spof" ? "owner" : "none");
   const safeFrame = chosen === "owner" && key !== "spof" ? "none" : chosen || "none";
   const hasSash = tester ?? Boolean(data?.tester);
+  const decoration = sanitizeAvatarOverlay(overlay ?? data?.overlay);
   const isTester = Boolean(data?.isTester ?? data?.tester);
   const image = preview ? src : data ? (data.avatarId ? "/api/media/" + data.avatarId : null) : src;
   const sashSize = px <= 36 ? "xs" : px <= 48 ? "sm" : "lg";
@@ -111,7 +116,7 @@ export function Avatar({
 
   return (
     <span
-      className={"avatar-deco frame-" + safeFrame + (hasSash ? " has-sash" : "")}
+      className={"avatar-deco frame-" + safeFrame + (hasSash ? " has-sash" : "") + (decoration !== "none" ? " has-overlay overlay-equipped-" + decoration : "")}
       style={style}
       data-avatar={key || undefined}
       data-sash={hasSash ? sashSize : undefined}
@@ -137,6 +142,7 @@ export function Avatar({
           <span>TESTERS</span>
         </span>
       ) : null}
+      <AvatarOverlayArt overlay={decoration} />
       {safeFrame === "owner" ? <span className="owner-crown" aria-hidden="true">♛</span> : null}
     </span>
   );
