@@ -1,4 +1,6 @@
 import { currentUser } from "@/lib/auth";
+import { findNewYearItem } from "@/lib/new-year";
+import { ensureNewYearGrants } from "@/lib/new-year-server";
 import { sql } from "@/lib/db";
 import { assertSameOrigin, bad, json, rateLimit } from "@/lib/http";
 import { textViolation } from "@/lib/moderation";
@@ -75,6 +77,12 @@ export async function POST(request:Request){
   const before=sanitizePersonalization(rows[0]?.settings);
   const patch=body.settings&&typeof body.settings==="object"&&!Array.isArray(body.settings)?body.settings:{};
   const after=body.reset?{...DEFAULT_PERSONALIZATION,icon:before.icon}:sanitizePersonalization({...before,...patch});
+  const limitedIcon = findNewYearItem(after.icon);
+  if (limitedIcon && limitedIcon.slot === "icon") {
+    await ensureNewYearGrants();
+    const owned = await sql("select 1 from new_year_inventory where user_id=$1 and item_id=$2", [user.id, limitedIcon.id]);
+    if (!owned.length) return bad("Claim this New Year app icon before using it.", 403);
+  }
   const personalOnly=new Set(["icon","sound","quality","autoplayProfileSongs","showGameViolence","hideGameViolence"]);
   const changed=(Object.keys(after) as (keyof typeof after)[]).filter(k=>after[k]!==before[k]);
   if(changed.some(k=>!personalOnly.has(k))){

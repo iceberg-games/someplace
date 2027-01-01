@@ -1,3 +1,5 @@
+import { NEW_YEAR_ITEMS } from "./new-year";
+
 export const APP_ICONS = [
   { id: "classic", name: "Classic rainbow" },
   { id: "dark", name: "Dark" },
@@ -13,9 +15,12 @@ export const APP_ICONS = [
   { id: "ocean", name: "Ocean" },
 ] as const;
 
+export const LIMITED_APP_ICONS = NEW_YEAR_ITEMS.filter((i) => i.slot === "icon").map((i) => ({ id: i.id, name: i.name + " (" + i.label + ")" }));
+export const ALL_APP_ICONS: { id: string; name: string }[] = [...APP_ICONS, ...LIMITED_APP_ICONS];
+
 export const ICON_COOKIE = "someplace_app_icon";
 export function isAppIcon(value: unknown): value is string {
-  return typeof value === "string" && APP_ICONS.some((i) => i.id === value);
+  return typeof value === "string" && ALL_APP_ICONS.some((i) => i.id === value);
 }
 export function iconAsset(id: string, size: 32 | 180 | 192 | 512): string {
   if (!isAppIcon(id) || id === "classic") {

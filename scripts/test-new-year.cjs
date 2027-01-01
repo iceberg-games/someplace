@@ -29,8 +29,8 @@ function loader(mocks = {}) {
 test('New Year events are yearly and close after exactly one week', () => {
  const c = loader()('src/lib/new-year');
  const e = c.NEW_YEAR_EVENTS['2027'];
- assert.equal(e.items.length, 8);
- assert.equal(new Set(e.items.map(i => i.id)).size, 8);
+ assert.equal(e.items.length, 12);
+ assert.equal(new Set(e.items.map(i => i.id)).size, 12);
  for (const i of e.items) assert(i.label.includes('2027'));
  assert.equal(c.isNewYearActive(e, Date.parse('2027-01-01T03:59:59.999Z')), false);
  assert.equal(c.isNewYearActive(e, Date.parse('2027-01-01T04:00:00Z')), true);
@@ -53,6 +53,8 @@ test('New Year API stores claims, equips only owned items, and keeps them after 
  try {
   await db.exec("create table users(id uuid primary key, username text, is_owner boolean default false, is_banned boolean default false);");
   await db.exec(fs.readFileSync(path.join(root, 'migrations/012_new_year.sql'), 'utf8'));
+ await db.exec(fs.readFileSync(path.join(root, 'migrations/009_personalization.sql'), 'utf8').split(';')[0] + ';');
+ await db.exec(fs.readFileSync(path.join(root, 'migrations/013_new_year_banners_icons.sql'), 'utf8'));
   const owner = { id: '00000000-0000-4000-8000-000000000001', username: 'spof' };
   const a = { id: '00000000-0000-4000-8000-000000000002', username: 'alice' };
   const b = { id: '00000000-0000-4000-8000-000000000003', username: 'bob' };
@@ -68,7 +70,7 @@ test('New Year API stores claims, equips only owned items, and keeps them after 
    '@/lib/db': { sql },
    '@/lib/auth': { currentUser: async () => user },
    '@/lib/http': {
-    json: (data, status = 200) => Response.json(data, { status }),
+    json: (data, status = 200) => { const r = Response.json(data, { status }); r.cookies = { set() {} }; return r; },
     bad: (error, status = 400) => Response.json({ error }, { status }),
     assertSameOrigin: () => null,
    },
@@ -83,13 +85,14 @@ test('New Year API stores claims, equips only owned items, and keeps them after 
   const server = load('src/lib/new-year-server');
   user = owner;
   let d = await (await route.GET()).json();
-  assert.equal(d.owned.length, 8);
+  assert.equal(d.owned.length, 12);
   assert.equal(d.equipped.avatar, 'ny-2027-crown');
   assert.equal((await post({ action: 'unequip', slot: 'avatar' })).status, 200);
   const restarted = loader({ '@/lib/db': { sql } })('src/lib/new-year-server');
   await restarted.ensureNewYearGrants();
   assert.equal((await server.equippedNewYear(['spof'])).spof.avatar, undefined);
 
+  await db.exec(fs.readFileSync(path.join(root, 'migrations/013_new_year_banners_icons.sql'), 'utf8'));
   user = a;
   assert.equal((await post({ action: 'equip', itemId: 'ny-2027-hat' })).status, 403);
   assert.equal((await post({ action: 'claim', itemId: 'unknown' })).status, 400);
@@ -97,8 +100,16 @@ test('New Year API stores claims, equips only owned items, and keeps them after 
   assert.equal(claim.status, 200);
   assert.deepEqual(claim.data.owned, ['ny-2027-hat']);
   assert.equal(claim.data.equipped.avatar, 'ny-2027-hat');
-  assert.equal((await post({ action: 'claim-all', year: 2027 })).data.owned.length, 8);
+  assert.equal((await post({ action: 'claim-all', year: 2027 })).data.owned.length, 12);
 
+  for (const id of ['ny-2027-banner-fireworks','ny-2027-banner-city','ny-2027-icon-fireworks','ny-2027-icon-gold']) {
+    user = b;
+    assert.equal((await post({action:'equip',itemId:id})).status,403);
+    user = a;
+    const equipped = await post({action:'equip',itemId:id});
+    assert.equal(equipped.status,200);
+    assert.equal(equipped.data.equipped[id.includes('banner')?'banner':'icon'],id);
+  }
   now = RealDate.parse('2027-01-08T00:00:00-04:00');
   user = b;
   assert.equal((await post({ action: 'claim-all', year: 2027 })).status, 403);
@@ -106,7 +117,7 @@ test('New Year API stores claims, equips only owned items, and keeps them after 
   assert.equal((await post({ action: 'claim', itemId: 'ny-2027-hat' })).status, 403);
   const equip = await post({ action: 'equip', itemId: 'ny-2027-sparkler' });
   assert.equal(equip.status, 200);
-  assert.equal(equip.data.owned.length, 8);
+  assert.equal(equip.data.owned.length, 12);
   await db.query('delete from users where id=$1', [a.id]);
   assert.equal((await db.query('select * from new_year_inventory where user_id=$1', [a.id])).rows.length, 0);
  } finally {

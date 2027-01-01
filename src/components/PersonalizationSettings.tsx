@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
+import { NewYearIconSettings, NewYearIconLink } from "./NewYearIconSettings";
 import { useEffect, useRef, useState } from "react";
 import { Shell } from "./Shell";
 import { BackgroundScene } from "./PersonalEffects";
 import { api } from "@/lib/client";
 import { getMyPersonalization, broadcastPersonalization, playNotificationSound, type MyPersonalization } from "@/lib/personal-client";
-import { APP_ICONS, iconAsset, CHOICES, POST_BACKGROUNDS, AESTHETICS, FONT_PAIRS, paletteVars, readableText, type Personalization } from "@/lib/personalization";
+import { APP_ICONS, ALL_APP_ICONS, iconAsset, CHOICES, POST_BACKGROUNDS, AESTHETICS, FONT_PAIRS, paletteVars, readableText, type Personalization } from "@/lib/personalization";
 
 type ChoiceKey = keyof typeof CHOICES;
 
@@ -78,8 +79,8 @@ export function PersonalizationSettings() {
         <section className="card stack" id="app-icons">
           <h2>App icons</h2>
           <div className="app-icon-preview">
-            <img src={iconAsset(s.icon,192)} alt={"Preview of "+(APP_ICONS.find(i=>i.id===s.icon)?.name??"Classic rainbow")+" app icon"}/>
-            <div><strong>Someplace</strong><p className="muted" style={{margin:0}}>{APP_ICONS.find(i=>i.id===s.icon)?.name}</p></div>
+            <img src={iconAsset(s.icon,192)} alt={"Preview of "+(ALL_APP_ICONS.find(i=>i.id===s.icon)?.name??"Classic rainbow")+" app icon"}/>
+            <div><strong>Someplace</strong><p className="muted" style={{margin:0}}>{ALL_APP_ICONS.find(i=>i.id===s.icon)?.name}</p></div>
             <div className="browser-icon-preview"><img src={iconAsset(s.icon,32)} alt=""/><span>Browser tab</span></div>
           </div>
           <div className="app-icon-grid">
@@ -87,7 +88,9 @@ export function PersonalizationSettings() {
               <img src={iconAsset(i.id,192)} alt="" width={72} height={72}/>
               <span>{i.name}</span>
             </button>)}
+            <NewYearIconSettings selected={s.icon} disabled={disabled} onSelect={icon=>save({icon})}/>
           </div>
+          <NewYearIconLink/>
           <p className="notice" style={{margin:0}}>On iPhone: Share → Add to Home Screen; if you already added it, remove and re-add to change the icon.</p>
         </section>
 

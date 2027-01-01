@@ -1,10 +1,11 @@
 
 "use client";
+import { getMyPersonalization, broadcastPersonalization, applyIconLinks } from "./personal-client";
 export type NewYearState = {
   signedIn: boolean;
   username: string | null;
   owned: string[];
-  equipped: Partial<Record<"avatar" | "frame" | "badge", string>>;
+  equipped: Partial<Record<"avatar" | "frame" | "badge" | "banner" | "icon", string>>;
   now: number;
   activeYear: number | null;
 };
@@ -18,6 +19,9 @@ export async function newYearRequest(body?: Record<string, unknown>): Promise<Ne
   if (body) {
     window.dispatchEvent(new CustomEvent("someplace-new-year", { detail: d }));
     window.dispatchEvent(new Event("someplace-avatars"));
+    if (body.action) {
+      void getMyPersonalization(true).then((mine) => { broadcastPersonalization(mine); applyIconLinks(mine.settings.icon); }).catch(() => {});
+    }
   }
   return d as NewYearState;
 }

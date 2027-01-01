@@ -12,6 +12,7 @@ import { ConnectionStatus } from "@/components/ConnectionStatus";
 import { BanStatus } from "@/components/BanStatus";
 import { PixelConfetti } from "@/components/PixelConfetti";
 import { NewYearBanner } from "@/components/NewYearBanner";
+import { NewYearLiveFireworks } from "@/components/NewYearLiveFireworks";
 import "./new-year.css";
 
 const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
@@ -54,6 +55,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={`${outfit.variable} ${fraunces.variable} ${literata.variable} ${plex.variable} ${pixel.variable}`}>
         <ConnectionStatus />
         <NewYearBanner />
+        <NewYearLiveFireworks />
         <BanStatus />
         <PixelConfetti />
         <PersonalizationRuntime />

@@ -1,8 +1,8 @@
 
 // Add another entry with createNewYearEvent(2028) to run the next yearly event.
 // Previously claimed items remain available because old event entries are kept.
-export type NewYearSlot = "avatar" | "frame" | "badge";
-export type NewYearArt = "firework" | "confetti" | "hat" | "crown" | "clock" | "sparkler" | "frame" | "badge";
+export type NewYearSlot = "avatar" | "frame" | "badge" | "banner" | "icon";
+export type NewYearArt = "firework" | "confetti" | "hat" | "crown" | "clock" | "sparkler" | "frame" | "badge" | "banner-fireworks" | "banner-city" | "icon-fireworks" | "icon-gold";
 export type NewYearItem = {
   id: string;
   year: number;
@@ -12,6 +12,7 @@ export type NewYearItem = {
   label: string;
 };
 export type NewYearEvent = {
+  fireworksEndsAt?: string;
   year: number;
   startsAt: string;
   endsAt: string;
@@ -31,6 +32,10 @@ export function createNewYearEvent(year: number, options: Partial<Pick<NewYearEv
     ["sparkler", "avatar", "Sparkler"],
     ["frame", "frame", (year - 1) + " → " + year + " Profile Frame"],
     ["badge", "badge", "New Year " + year + " Badge"],
+    ["banner-fireworks", "banner", "Animated Fireworks Banner"],
+    ["banner-city", "banner", "Animated " + year + " City Banner"],
+    ["icon-fireworks", "icon", "Midnight Fireworks App Icon"],
+    ["icon-gold", "icon", "Golden " + year + " App Icon"],
   ];
   return {
     year,
@@ -45,13 +50,13 @@ export function createNewYearEvent(year: number, options: Partial<Pick<NewYearEv
       slot,
       art,
       name,
-      label: art === "frame" ? (year - 1) + " → " + year : art === "badge" ? "New Year " + year : "NY " + year,
+      label: art === "frame" || slot === "banner" || slot === "icon" ? (year - 1) + " → " + year : art === "badge" ? "New Year " + year : "NY " + year,
     })),
   };
 }
 
 export const NEW_YEAR_EVENTS: Record<string, NewYearEvent> = {
-  "2027": createNewYearEvent(2027),
+  "2027": { ...createNewYearEvent(2027), fireworksEndsAt: "2027-01-01T08:15:00Z" },
 };
 
 export const NEW_YEAR_ITEMS: NewYearItem[] = Object.values(NEW_YEAR_EVENTS).flatMap((event) => event.items);
@@ -66,6 +71,10 @@ export function isNewYearActive(event: NewYearEvent, now: number = Date.now()): 
 
 export function activeNewYearEvent(now: number = Date.now()): NewYearEvent | undefined {
   return Object.values(NEW_YEAR_EVENTS).find((event) => isNewYearActive(event, now));
+}
+
+export function activeNewYearFireworks(now: number = Date.now()): NewYearEvent | undefined {
+  return Object.values(NEW_YEAR_EVENTS).find((e) => e.fireworksEndsAt && now >= Date.parse(e.startsAt) && now < Date.parse(e.fireworksEndsAt));
 }
 
 export function formatNewYearEnd(event: NewYearEvent): string {

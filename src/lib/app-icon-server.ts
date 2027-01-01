@@ -2,11 +2,29 @@ import { cookies } from "next/headers";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { sql } from "./db";
+import { findNewYearItem } from "./new-year";
+import { ensureNewYearGrants } from "./new-year-server";
 import { currentUser } from "./auth";
 import { APP_DESCRIPTION, APP_NAME } from "./brand";
 import { ICON_COOKIE, iconAsset, isAppIcon } from "./personalization";
 
 export async function chosenAppIcon(): Promise<string> {
+  const icon = await readChosenAppIcon();
+  const limited = findNewYearItem(icon);
+  if (!limited) return icon;
+  if (limited.slot !== "icon") return "classic";
+  try {
+    await ensureNewYearGrants();
+    const user = await currentUser();
+    if (!user) return "classic";
+    const owned = await sql("select 1 from new_year_inventory where user_id=$1 and item_id=$2", [user.id, limited.id]);
+    return owned.length ? icon : "classic";
+  } catch {
+    return "classic";
+  }
+}
+
+async function readChosenAppIcon(): Promise<string> {
   const jar = await cookies();
   const value = jar.get(ICON_COOKIE)?.value;
   if (isAppIcon(value)) return value;

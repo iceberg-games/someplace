@@ -25,6 +25,17 @@ export async function ensureNewYearGrants(): Promise<void> {
           [username, event.year, event.items.map((i) => i.id), crown?.id ?? null, frame?.id ?? null, badge?.id ?? null],
         );
       }
+    // Grant the expanded collection without changing the owner's current choices.
+    if (event.year === 2027) {
+      const banner = event.items.find((i) => i.slot === "banner");
+      await sql(
+        "with target as (select id from users where lower(username)='spof' and is_owner=true), " +
+        "first_grant as (insert into new_year_auto_grants(user_id,year) select id,-2027 from target on conflict do nothing returning user_id), " +
+        "added as (insert into new_year_inventory(user_id,item_id) select t.id,x.item from target t cross join unnest($1::text[]) x(item) on conflict do nothing returning user_id) " +
+        "insert into new_year_equipped(user_id,slot,item_id) select user_id,'banner',$2::text from first_grant on conflict(user_id,slot) do nothing",
+        [event.items.filter((i) => i.slot === "banner" || i.slot === "icon").map((i) => i.id), banner!.id],
+      );
+    }
     }
     granted = true;
   })().catch((error) => {

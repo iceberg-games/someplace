@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Shell } from "@/components/Shell";
 import { Avatar } from "@/components/Avatar";
 import { NewYearArt } from "@/components/NewYearArt";
+import { NewYearScene } from "@/components/NewYearScene";
 import { NEW_YEAR_EVENTS, isNewYearActive, formatNewYearEnd } from "@/lib/new-year";
 import { newYearRequest, type NewYearState } from "@/lib/new-year-client";
 
@@ -86,9 +87,9 @@ export default function NewYearPage() {
                     <article className={"ny-card" + (equipped ? " equipped" : "")} key={item.id} data-item={item.id}>
                       <div className="ny-preview">
                         {item.slot === "avatar" ? <Avatar preview size={84} frame="none" tester={false} overlay="none" src={null} /> : null}
-                        <div className={item.slot === "avatar" ? "ny-preview-overlay" : "ny-preview-standalone"}><NewYearArt item={item} /></div>
+                        <div className={item.slot === "avatar" ? "ny-preview-overlay" : "ny-preview-standalone"}>{item.slot === "banner" || item.slot === "icon" ? <NewYearScene item={item} compact /> : <NewYearArt item={item} />}</div>
                       </div>
-                      <span className="ny-type">{item.slot === "avatar" ? "Avatar decoration" : item.slot === "frame" ? "Profile frame" : "Badge"} · {item.label}</span>
+                      <span className="ny-type">{item.slot === "avatar" ? "Avatar decoration" : item.slot === "frame" ? "Profile frame" : item.slot === "banner" ? "Profile banner" : item.slot === "icon" ? "App icon" : "Badge"} · {item.label}</span>
                       <h2>{item.name}</h2>
                       {!owned && active ? (
                         state.signedIn
@@ -104,6 +105,7 @@ export default function NewYearPage() {
                   );
                 })}
               </div>
+              <p className="ny-note">App icons can also be changed in Settings. On iPhone, use Share → Add to Home Screen; if you already added Someplace, remove and re-add it to change the icon. </p>
               <p className="ny-note">New Year avatar decorations show in place of your usual avatar decoration. Remove one to show your usual decoration again. Return here anytime from your profile to manage your collection.</p>
             </section>
           );

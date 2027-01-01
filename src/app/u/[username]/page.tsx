@@ -2,6 +2,7 @@
 
 import { ProfileSong } from "@/components/ProfileSong";
 import { NewYearProfile } from "@/components/NewYearProfile";
+import { NewYearProfileBanner } from "@/components/NewYearProfileBanner";
 import { ProfilePersonalization } from "@/components/ProfilePersonalization";
 import { ResetProfileButton } from "@/components/ResetProfileButton";
 import { ProfileModerationControls } from "@/components/ProfileModerationControls";
@@ -170,6 +171,7 @@ export default function ProfilePage() {
       >
         <ProfilePersonalization username={profile.username} />
         {allTracks.length > 0 ? <ProfileSong songId={profile.songId || allTracks[0].id} username={profile.username} /> : null}
+<NewYearProfileBanner username={profile.username}>
         {profile.bannerId ? (
           profile.bannerKind === "video" ? (
             <video className="banner" src={`/api/media/${profile.bannerId}`} autoPlay loop muted playsInline />
@@ -177,6 +179,8 @@ export default function ProfilePage() {
             <img className="banner" src={`/api/media/${profile.bannerId}`} alt="" />
           )
         ) : null}
+
+</NewYearProfileBanner>
 
 <NewYearProfile username={profile.username} isMe={isMe}>
         <div className="card stack">
