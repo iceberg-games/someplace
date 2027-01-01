@@ -701,7 +701,7 @@ function StudioInner() {
                 Let friends decorate my wall & suggest themes
               </label>
               <div className="row">
-                {PROFILE_BADGES.map((b) => {
+                {PROFILE_BADGES.filter((b) => (b.id !== "owner" && b.id !== "founder") || profile.username.toLowerCase() === "spof").map((b) => {
                   const active = badges.includes(b.id);
                   return (
                     <button

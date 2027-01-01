@@ -103,7 +103,8 @@ export function Avatar({
   const chosen = frame ?? data?.frame ?? (key === "spof" ? "owner" : "none");
   const safeFrame = chosen === "owner" && key !== "spof" ? "none" : chosen || "none";
   const hasSash = tester ?? Boolean(data?.tester);
-  const decoration = sanitizeAvatarOverlay(overlay ?? data?.overlay);
+  const chosenDecoration = sanitizeAvatarOverlay(overlay ?? data?.overlay);
+  const decoration = chosenDecoration === "owner-rainbow" && key !== "spof" ? "none" : chosenDecoration;
   const isTester = Boolean(data?.isTester ?? data?.tester);
   const image = preview ? src : data ? (data.avatarId ? "/api/media/" + data.avatarId : null) : src;
   const sashSize = px <= 36 ? "xs" : px <= 48 ? "sm" : "lg";

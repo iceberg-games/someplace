@@ -449,14 +449,21 @@ export async function getProfile(
     tickerSpeed: profile.ticker_speed,
     tickerColor: profile.ticker_color,
     tickerFont: profile.ticker_font,
-    theme: sanitizeTheme(profile.theme),
+    theme: sanitizeTheme(
+      profile.theme?.id === "owner-rainbow" && !(user.is_owner && user.username.toLowerCase() === "spof")
+        ? { ...profile.theme, id: "custom" }
+        : profile.theme,
+    ),
     customization: {
       ...sanitizeCustomization(profile.customization),
+      avatarOverlay: sanitizeCustomization(profile.customization).avatarOverlay === "owner-rainbow" && !(user.is_owner && user.username.toLowerCase() === "spof")
+        ? "none"
+        : sanitizeCustomization(profile.customization).avatarOverlay,
       avatarFrame: visibleAvatarFrame(sanitizeCustomization(profile.customization).avatarFrame, user.is_owner ? user.username : "") as ProfileCustomization["avatarFrame"],
     },
     isTester: Boolean((user as typeof user & { is_tester?: boolean }).is_tester),
     profileLocked: Boolean((user as typeof user & { profile_locked?: boolean }).profile_locked),
-    badges: Array.isArray(profile.badges) ? profile.badges.filter((b) => typeof b === "string").slice(0, 8) : [],
+    badges: Array.isArray(profile.badges) ? profile.badges.filter((b) => typeof b === "string" && ((b !== "owner" && b !== "founder") || (user.is_owner && user.username.toLowerCase() === "spof"))).slice(0, 8) : [],
     pinnedPostId: profile.pinned_post_id,
     allowFriendDecorations: profile.allow_friend_decorations !== false,
     savedStyles: Array.isArray(profile.saved_styles) ? profile.saved_styles.map((item) => sanitizeTheme(item)) : [],

@@ -1006,3 +1006,134 @@ form [hidden] { display: none !important; }
  70% { opacity: 1; }
  100% { opacity: 0; transform: translateY(calc(var(--avatar-size,44px) * -.04)) scale(.9); }
 }
+
+
+/* Keep decorated profile avatars clear of neighboring text */
+.profile-identity > .avatar-deco.has-overlay { margin: 6px 12px 6px 2px; flex-shrink: 0; }
+.avatar-deco.overlay-equipped-owner-rainbow > .owner-crown { display: none; }
+
+/* Exclusive animated rainbow theme for the owner */
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #ff8fab; }
+@property --button { syntax: "<color>"; inherits: true; initial-value: #ff8fab; }
+html[data-owner-rainbow="true"],
+.profile-surface.owner-rainbow { animation: ownerRainbowAccent 9s linear infinite; }
+@keyframes ownerRainbowAccent {
+  0%,100% { --accent: #ff7d92; --button: #ff7d92; }
+  16% { --accent: #ffb36b; --button: #ffb36b; }
+  32% { --accent: #ffe977; --button: #ffe977; }
+  48% { --accent: #75efaa; --button: #75efaa; }
+  64% { --accent: #61ddff; --button: #61ddff; }
+  80% { --accent: #a69bff; --button: #a69bff; }
+  91% { --accent: #f18ae5; --button: #f18ae5; }
+}
+html[data-owner-rainbow="true"] body {
+  background:
+    radial-gradient(ellipse at 0% 0%, #541b43 0%, transparent 48%),
+    radial-gradient(ellipse at 100% 20%, #153d57 0%, transparent 50%),
+    radial-gradient(ellipse at 0% 65%, #164333 0%, transparent 48%),
+    radial-gradient(ellipse at 100% 90%, #48204f 0%, transparent 50%),
+    #100d20;
+  background-attachment: fixed;
+}
+.profile-surface.owner-rainbow {
+  isolation: isolate;
+  border: 2px solid var(--accent);
+  background:
+    radial-gradient(2px 2px at 12px 18px, rgba(255,255,255,.65), transparent 3px),
+    radial-gradient(circle at 0% 0%, #652044 0%, transparent 42%),
+    radial-gradient(circle at 100% 15%, #573819 0%, transparent 38%),
+    radial-gradient(circle at 0% 40%, #174b3e 0%, transparent 40%),
+    radial-gradient(circle at 100% 55%, #153e63 0%, transparent 42%),
+    radial-gradient(circle at 0% 82%, #352766 0%, transparent 42%),
+    radial-gradient(circle at 100% 100%, #601d50 0%, transparent 42%),
+    #120e24;
+  background-size: 137px 113px, auto, auto, auto, auto, auto, auto, auto;
+  box-shadow: 0 0 26px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+.profile-surface.owner-rainbow > img.banner,
+.profile-surface.owner-rainbow > video.banner {
+  box-shadow: 0 0 0 2px var(--accent), 0 5px 22px rgba(255,98,190,.28);
+}
+.profile-surface.owner-rainbow .card {
+  border: 2px solid transparent;
+  background:
+    linear-gradient(135deg, rgba(33,20,52,.94), rgba(19,27,49,.94)) padding-box,
+    linear-gradient(110deg, #ff5d73, #ffa94d, #ffe66d, #6be89b, #4dd6ff, #7c8cff, #d77cff, #ff5d73) border-box;
+  background-size: 100% 100%, 250% 100%;
+  animation: ownerRainbowBorder 10s linear infinite;
+  box-shadow: 0 5px 18px rgba(0,0,0,.22);
+}
+@keyframes ownerRainbowBorder {
+  from { background-position: 0 0, 0% 0; }
+  to { background-position: 0 0, 250% 0; }
+}
+.profile-surface.owner-rainbow .profile-identity h2.name-rainbow {
+  font-size: 34px; line-height: 1.15; font-weight: 800;
+  width: fit-content; max-width: 100%;
+  background-image: linear-gradient(90deg,#ff6b81,#ffb36b,#ffe977,#75efaa,#61ddff,#a69bff,#f18ae5,#ff6b81);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 9px color-mix(in srgb,var(--accent) 50%,transparent));
+  animation: ownerNameFlow 5s linear infinite;
+}
+@keyframes ownerNameFlow { to { background-position: -200% 0; } }
+.profile-surface.owner-rainbow .badge,
+.profile-surface.owner-rainbow .widget-box {
+  border: 1px solid var(--accent);
+  background: rgba(20,14,38,.8);
+  color: #fff;
+}
+.profile-surface.owner-rainbow .badge.owner-exclusive-badge {
+  background: linear-gradient(110deg,#ffcf70,#ffe977);
+  color: #21132d; border-color: #ffe977; font-weight: 700;
+  box-shadow: 0 0 12px color-mix(in srgb,var(--accent) 45%,transparent);
+}
+.profile-surface.owner-rainbow .badge.owner-exclusive-badge + .badge.owner-exclusive-badge {
+  background: linear-gradient(110deg,#6ce5ff,#c6a5ff,#ff9cdb);
+  border-color: #a9ddff;
+}
+.profile-surface.owner-rainbow h3,
+.profile-surface.owner-rainbow > h2,
+.profile-surface.owner-rainbow > div:not(:first-child):not(.card) > h2 { color: var(--accent); }
+.profile-surface.owner-rainbow .ticker {
+  border: 0; border-radius: 12px; padding: 8px 0;
+  box-shadow: 0 0 0 1px var(--accent), 0 0 16px color-mix(in srgb,var(--accent) 30%,transparent);
+  background: linear-gradient(110deg,#35152f,#172b42,#2c1740);
+}
+.profile-surface.owner-rainbow .ticker span.owner-ticker-phrase { animation: none; display: inline; }
+.profile-surface.owner-rainbow .ticker span.owner-ticker-letter {
+  display: inline-block; white-space: pre; color: var(--accent);
+  animation: ownerLetterWave 2.4s ease-in-out infinite, ownerLetterColor 6s linear infinite;
+  animation-delay: calc(var(--letter-index) * -0.12s), calc(var(--letter-index) * -0.3s);
+}
+@keyframes ownerLetterWave {
+  0%,100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes ownerLetterColor {
+  0%,100% { color:#ff718a; text-shadow:0 0 8px rgba(255,113,138,.8); }
+  20% { color:#ffbf69; text-shadow:0 0 8px rgba(255,191,105,.8); }
+  40% { color:#b5f779; text-shadow:0 0 8px rgba(181,247,121,.8); }
+  60% { color:#60e4ff; text-shadow:0 0 8px rgba(96,228,255,.8); }
+  80% { color:#d99aff; text-shadow:0 0 8px rgba(217,154,255,.8); }
+}
+html[data-owner-rainbow="true"] .shell .btn.primary,
+html[data-owner-rainbow="true"] .shell button.primary {
+  background: linear-gradient(110deg,#ff91a0,#ffd37a,#a5f3b0,#82e5ff,#b8a6ff,#f5a0e8);
+  background-size: 250% 100%;
+  color: #171022; border-color: transparent;
+  animation: ownerButtonFlow 8s linear infinite alternate;
+}
+@keyframes ownerButtonFlow { from { background-position:0% 50%; } to { background-position:100% 50%; } }
+html[data-owner-rainbow="true"] .shell header.top {
+  border-bottom: 2px solid var(--accent);
+  box-shadow: 0 3px 18px color-mix(in srgb,var(--accent) 20%,transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-owner-rainbow="true"],
+  .profile-surface.owner-rainbow,
+  .profile-surface.owner-rainbow *,
+  html[data-owner-rainbow="true"] .shell .btn.primary,
+  html[data-owner-rainbow="true"] .shell button.primary { animation: none !important; }
+}

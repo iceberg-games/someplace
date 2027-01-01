@@ -66,6 +66,10 @@ export async function POST(request: Request) {
     if (customization.avatarFrame === "owner" && !(user.isOwner && isOwnerFrameAccount(user.username))) {
       customization.avatarFrame = "none";
     }
+    if (!(user.isOwner && isOwnerFrameAccount(user.username))) {
+      if (customization.avatarOverlay === "owner-rainbow") customization.avatarOverlay = "none";
+      if (theme.id === "owner-rainbow") theme.id = "custom";
+    }
     await sql(
       "update profiles set theme = $2::jsonb, customization = $3::jsonb where user_id = $1",
       [user.id, JSON.stringify(theme), JSON.stringify(customization)],
@@ -87,6 +91,10 @@ export async function POST(request: Request) {
   const description = (body?.description ?? "").trim().slice(0, 140);
   const theme = sanitizeTheme({ ...(body?.theme ?? {}), name });
   const customization = sanitizeCustomization(body?.customization ?? {});
+  if (!(user.isOwner && isOwnerFrameAccount(user.username))) {
+    if (customization.avatarOverlay === "owner-rainbow") customization.avatarOverlay = "none";
+    if (theme.id === "owner-rainbow") theme.id = "custom";
+  }
   const id = crypto.randomUUID();
   await sql(
     `insert into shared_themes (id, author_id, name, description, theme_json, customization_json)

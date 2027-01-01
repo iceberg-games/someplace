@@ -122,6 +122,7 @@ export async function PATCH(request: Request) {
     if (dec.target_user_id !== user.id) return bad("Only the profile owner can apply a suggested theme.", 403);
     if (dec.kind !== "theme" || !dec.theme_json) return bad("That decoration is not a theme.");
     const safe = sanitizeTheme(dec.theme_json);
+    if (safe.id === "owner-rainbow" && !(user.isOwner && user.username.toLowerCase() === "spof")) safe.id = "custom";
     await sql("update profiles set theme = $2::jsonb where user_id = $1", [user.id, JSON.stringify(safe)]);
     await sql("update profile_decorations set status = 'approved' where id = $1", [id]);
     return json({ ok: true, theme: safe });

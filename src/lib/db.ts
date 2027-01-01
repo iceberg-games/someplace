@@ -89,30 +89,90 @@ export function sslOption(url: string): { rejectUnauthorized: boolean } | undefi
   return { rejectUnauthorized: process.env.DATABASE_SSL_VERIFY === "true" };
 }
 
-async function migratePostgres(): Promise<void> {
-  cache.dbPool ??= makePool();
-  const client = await cache.dbPool.connect();
+// The old migration code could leave a session lock on an idle PgBouncer connection.
+// Only recover connections that are idle outside a transaction and have stayed idle.
+async function recoverLeakedLock(client: pg.Client): Promise<void> {
+  await client.query("select pg_stat_clear_snapshot()");
+  await client.query(`
+    select pg_terminate_backend(a.pid)
+    from pg_locks l join pg_stat_activity a on a.pid = l.pid
+    where l.locktype = 'advisory' and l.granted and l.classid = 0
+      and l.objid = 7272741 and l.objsubid = 1
+      and l.database = (select oid from pg_database where datname = current_database())
+      and a.pid <> pg_backend_pid()
+      and a.application_name = 'pgbouncer'
+      and a.state = 'idle' and a.xact_start is null
+      and a.state_change < clock_timestamp() - interval '10 seconds'
+      and a.usename = current_user
+  `);
+}
+export function migrationDatabaseUrl(url: string): string {
+  const explicit = process.env.DATABASE_URL_UNPOOLED?.trim();
+  const target = explicit || url;
   try {
-    await client.query("select pg_advisory_lock(7272741)");
+    const parsed = new URL(target);
+    if (parsed.hostname.endsWith(".neon.tech")) {
+      parsed.hostname = parsed.hostname.replace(/-pooler(?=\.)/, "");
+    }
+    return parsed.toString();
+  } catch {
+    return target;
+  }
+}
+
+async function migratePostgres(): Promise<void> {
+  const target = migrationDatabaseUrl(databaseUrl);
+  const client = new pg.Client({
+    connectionString: cleanDatabaseUrl(target),
+    ssl: sslOption(target),
+    connectionTimeoutMillis: 15000,
+  });
+  let inTransaction = false;
+  try {
+    await client.connect();
+    const files = (await readdir("migrations").catch(() => [])).filter((file) => file.endsWith(".sql")).sort();
+    // Normal startups do not need to take any migration lock.
+    const exists = await client.query<{ present: boolean }>("select to_regclass('schema_migrations') is not null as present");
+    if (exists.rows[0]?.present) {
+      const done = new Set((await client.query<{ name: string }>("select name from schema_migrations")).rows.map((row) => row.name));
+      if (files.every((file) => done.has(file))) return;
+    }
+
+    await client.query("begin");
+    inTransaction = true;
+    await client.query("set local lock_timeout = '15s'");
+    const started = Date.now();
+    for (let attempt = 0; ; attempt++) {
+      const result = await client.query<{ locked: boolean }>("select pg_try_advisory_xact_lock(7272741) as locked");
+      if (result.rows[0]?.locked) break;
+      if (Date.now() - started >= 45000) throw new Error("Timed out waiting for the database migration lock.");
+      if (attempt >= 2 && attempt % 3 === 2) {
+        await client.query("savepoint recover_lock");
+        try {
+          await recoverLeakedLock(client);
+          await client.query("release savepoint recover_lock");
+        } catch {
+          await client.query("rollback to savepoint recover_lock");
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
     await client.query(
       "create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())",
     );
     const done = new Set((await client.query<{ name: string }>("select name from schema_migrations")).rows.map((row) => row.name));
-    const files = (await readdir("migrations").catch(() => [])).filter((file) => file.endsWith(".sql")).sort();
     for (const file of files.filter((name) => !done.has(name))) {
-      await client.query("begin");
-      try {
-        await client.query(await readFile(`migrations/${file}`, "utf8"));
-        await client.query("insert into schema_migrations (name) values ($1)", [file]);
-        await client.query("commit");
-      } catch (error) {
-        await client.query("rollback");
-        throw error;
-      }
+      await client.query(await readFile(`migrations/${file}`, "utf8"));
+      await client.query("insert into schema_migrations (name) values ($1)", [file]);
     }
+    await client.query("commit");
+    inTransaction = false;
   } finally {
-    await client.query("select pg_advisory_unlock(7272741)").catch(() => undefined);
-    client.release();
+    try {
+      if (inTransaction) await client.query("rollback").catch(() => undefined);
+    } finally {
+      await client.end().catch(() => undefined);
+    }
   }
 }
 

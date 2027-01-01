@@ -34,6 +34,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
         setMe(data);
         if (data.profile?.applyThemeToApp) {
           applyTheme(themeCss(data.profile.theme, data.profile.customization));
+          if (!path.startsWith("/u/")) {
+            if (data.user?.isOwner && data.user.username.toLowerCase() === "spof" && data.profile.theme.id === "owner-rainbow") {
+              document.documentElement.dataset.ownerRainbow = "true";
+            } else {
+              delete document.documentElement.dataset.ownerRainbow;
+            }
+          }
           document.documentElement.dataset.btnStyle = data.profile.customization?.buttonStyle ?? "pill";
         } else if (savedMode === "light" || (savedMode === "auto" && window.matchMedia("(prefers-color-scheme: light)").matches)) {
           applyTheme(themeCss(CURATED_STYLES[1], data.profile?.customization));

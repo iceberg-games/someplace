@@ -118,6 +118,8 @@ export const PROFILE_BADGES: { id: string; label: string; emoji: string }[] = [
   { id: "memes", label: "Meme Lord", emoji: "😂" },
   { id: "og", label: "OG", emoji: "⭐" },
   { id: "tester", label: "Official Tester", emoji: "🧪" },
+  { id: "owner", label: "Owner", emoji: "👑" },
+  { id: "founder", label: "Founder", emoji: "🌈" },
 ];
 
 export const FRIEND_STICKERS = ["✨", "🌈", "🔥", "🎮", "🎵", "💖", "👾", "⭐", "🦋", "🍀", "⚡", "🪩", "🎨", "🧊", "👑", "🚀"];

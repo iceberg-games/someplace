@@ -19,7 +19,7 @@ export function AvatarOverlayPicker({
         <p className="muted" style={{ margin: "4px 0 0" }}>Free for everyone. Combine a decoration with any frame you can use.</p>
       </div>
       <div className="overlay-picker" role="group" aria-label="Avatar decorations">
-        {AVATAR_OVERLAYS.map((item) => {
+        {AVATAR_OVERLAYS.filter((item) => item.id !== "owner-rainbow" || username.toLowerCase() === "spof").map((item) => {
           const selected = (value ?? "none") === item.id;
           return (
             <button type="button" key={item.id}

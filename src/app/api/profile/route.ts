@@ -63,6 +63,10 @@ export async function POST(request: Request) {
   if (customization.avatarFrame === "owner" && !(user.isOwner && user.username.toLowerCase() === "spof")) {
     return bad("This avatar frame is only available to the owner.", 403);
   }
+  const ownerExclusive = Boolean(user.isOwner && user.username.toLowerCase() === "spof");
+  if (!ownerExclusive && (customization.avatarOverlay === "owner-rainbow" || theme.id === "owner-rainbow")) {
+    return bad("This rainbow decoration and theme are only available to the owner.", 403);
+  }
 
   let widgets: ProfileWidgets = sanitizeWidgets(null);
   try {
@@ -80,6 +84,10 @@ export async function POST(request: Request) {
     }
   } catch {
     badges = [];
+  }
+
+  if (!ownerExclusive && badges.some((b) => b === "owner" || b === "founder")) {
+    return bad("The Owner and Founder badges are only available to the owner.", 403);
   }
 
   let customReactions: string[] = [];

@@ -107,9 +107,18 @@ export default function ProfilePage() {
           p.customization,
         );
         applyTheme(css);
+        if (p.isOwner && p.username.toLowerCase() === "spof" && p.theme.id === "owner-rainbow") {
+          document.documentElement.dataset.ownerRainbow = "true";
+        } else {
+          delete document.documentElement.dataset.ownerRainbow;
+        }
         document.documentElement.dataset.btnStyle = p.customization?.buttonStyle ?? "pill";
       })
       .catch(() => setProfile(null));
+
+  useEffect(() => {
+    return () => { delete document.documentElement.dataset.ownerRainbow; };
+  }, [username]);
 
   useEffect(() => {
     load();
@@ -150,7 +159,7 @@ export default function ProfilePage() {
     <Shell>
       <CursorEffects effect={custom.cursorEffect} />
       <div
-        className="profile-surface stack"
+        className={`profile-surface stack${profile.isOwner && profile.username.toLowerCase() === "spof" && profile.theme.id === "owner-rainbow" ? " owner-rainbow" : ""}`}
         data-bg-pattern={custom.bgPattern}
         data-card-style={custom.cardStyle}
         style={surfaceStyle}
@@ -173,12 +182,13 @@ export default function ProfilePage() {
                 </h2>
                 <div className="muted">@{profile.username}</div>
                 <div className="row" style={{ marginTop: 4, gap: 6 }}>
-                  {profile.isOwner ? <span className="badge founding">👑 Owner</span> : null}
+                  {profile.isOwner && !profile.badges.includes("owner") ? <span className="badge founding">👑 Owner</span> : null}
                   {profile.isFoundingMember ? <span className="badge founding">Founding #{profile.memberNumber}</span> : null}
                   {profile.isSample ? <span className="sample">Sample</span> : null}
                   {profile.badges.map((bid) => {
                     const b = PROFILE_BADGES.find((x) => x.id === bid);
-                    return b ? <span key={bid} className="badge">{b.emoji} {b.label}</span> : null;
+                    if (!b || ((bid === "owner" || bid === "founder") && !(profile.isOwner && profile.username.toLowerCase() === "spof"))) return null;
+                    return <span key={bid} className={"badge" + (bid === "owner" || bid === "founder" ? " owner-exclusive-badge" : "")}>{b.emoji} {b.label}</span>;
                   })}
                   {(profile.earnedBadges ?? []).map((eb) => (
                     <span key={eb.id} className="badge">{eb.emoji} {eb.label}</span>
@@ -325,7 +335,18 @@ export default function ProfilePage() {
                   className={`ticker fx-${custom.tickerEffect}${custom.tickerDirection === "right" ? " dir-right" : ""} ${profile.tickerFont}`}
                   style={{ ["--ticker-speed" as string]: `${profile.tickerSpeed}s`, color: profile.tickerColor || undefined }}
                 >
-                  <span>{profile.tickerText} &nbsp; ★ &nbsp; {profile.tickerText} &nbsp; ★ &nbsp;</span>
+                  {profile.isOwner && profile.username.toLowerCase() === "spof" && profile.theme.id === "owner-rainbow" ? (
+                    <span aria-label={profile.tickerText}>
+                      {Array.from({ length: 4 }, (_, j) => (
+                        <span className="owner-ticker-phrase" aria-hidden="true" key={j}>
+                          {Array.from(profile.tickerText).map((ch, k) => (
+                            <span className="owner-ticker-letter" key={k} style={{ "--letter-index": (j % 2) * 20 + k } as React.CSSProperties}>{ch}</span>
+                          ))}
+                          &nbsp;&nbsp;
+                        </span>
+                      ))}
+                    </span>
+                  ) : <span>{profile.tickerText} &nbsp; ★ &nbsp; {profile.tickerText} &nbsp; ★ &nbsp;</span>}
                 </div>
               );
             }
