@@ -83,3 +83,9 @@
  .ny-fireworks{display:none;}
  .ny-art *, .ny-art{animation:none !important;}
 }
+
+.ny-preview-overlay { z-index: 3; pointer-events: none; }
+.ny-preview .avatar-deco, .ny-preview .avatar-deco > .avatar-default { overflow: hidden; min-height: 0; }
+@media (min-width: 851px) and (max-width: 1350px) {
+  .ny-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
