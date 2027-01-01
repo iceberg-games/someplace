@@ -71,6 +71,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     { href: "/chat", label: "Chat", badge: unread },
     { href: "/notifications", label: "Inbox", badge: notifs },
     { href: "/compose", label: "Upload", badge: 0 },
+    { href: "/create", label: "Create", badge: 0 },
     { href: "/studio", label: "Style", badge: 0 },
     { href: "/analytics", label: "Analytics", badge: 0 },
     { href: me?.user ? `/u/${me.user.username}` : "/login", label: "Channel", badge: 0 },

@@ -64,14 +64,41 @@ export default function ComposePage() {
       .then((d) => setDrafts(d.posts ?? []))
       .catch(() => {});
 
+  const [attached, setAttached] = useState<{ url: string; name: string; type: string }[]>([]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const creationFilesRef = useRef<File[]>([]);
+
   useEffect(() => {
     loadDrafts();
+    // Files sent over from the GIF Maker or AI Picture Maker.
+    if (new URLSearchParams(window.location.search).get("attach") !== "creation") return;
+    void import("@/lib/creation-store").then(async ({ takeCreation }) => {
+      const creation = await takeCreation("compose");
+      if (!creation || creation.files.length === 0) return;
+      const input = fileInputRef.current;
+      const previews = creation.files.map((f) => ({ url: URL.createObjectURL(f.blob), name: f.name, type: f.type }));
+      setAttached(previews);
+      try {
+        const dt = new DataTransfer();
+        creationFilesRef.current = creation.files.map((f) => new File([f.blob], f.name, { type: f.type }));
+        for (const f of creationFilesRef.current) dt.items.add(f);
+        if (input) input.files = dt.files;
+      } catch {
+        // Older browsers: the preview still shows, but the user attaches the file manually.
+      }
+      const form = formRef.current;
+      const body = form?.elements.namedItem("body") as HTMLTextAreaElement | null;
+      if (body && creation.caption && !body.value) body.value = creation.caption;
+      setStatus("Your creation is attached! Add a title or caption, then press Publish.");
+      window.history.replaceState(null, "", "/compose");
+    });
   }, []);
 
   function submitForm(form: HTMLFormElement, asDraft: boolean) {
     if (checking) return;
     const data = new FormData(form);
-    const attached = data.getAll("files").filter((item): item is File => typeof item !== "string");
+    let attached = data.getAll("files").filter((item): item is File => typeof item !== "string");
+    if (!attached.some((f) => f.size > 0) && creationFilesRef.current.length) attached = creationFilesRef.current;
     data.delete("files");
     for (const file of attached) {
       if (file.size === 0 && file.name === "") continue;
@@ -261,6 +288,7 @@ export default function ComposePage() {
               <label>
                 Video, photo, GIF, audio, or 3D model
                 <input
+                  ref={fileInputRef}
                   name="files"
                   type="file"
                   multiple
@@ -277,9 +305,23 @@ export default function ComposePage() {
               <label className="row"><input type="checkbox" name="allowDownload" value="true" /> Allow downloads</label>
               <label className="row"><input type="checkbox" name="declaredOriginal" value="true" /> This is my original character</label>
               <label className="row"><input type="checkbox" name="declaredRights" value="true" /> I own the rights to this</label>
-              <button className="btn sm" type="button" onClick={() => setShowGifs((value) => !value)} style={{ alignSelf: "flex-start" }}>
-                {showGifs ? "Hide GIF picker" : "Add GIF from KLIPY"}
-              </button>
+              <div className="row" style={{ gap: 6 }}>
+                <button className="btn sm" type="button" onClick={() => setShowGifs((value) => !value)}>
+                  {showGifs ? "Hide GIF picker" : "Add GIF from KLIPY"}
+                </button>
+                <Link className="btn sm" href="/create/gif">🎞️ GIF Maker</Link>
+                <Link className="btn sm" href="/create/ai">🤖 AI Picture</Link>
+              </div>
+              {attached.length ? (
+                <div className="stack" style={{ gap: 6 }}>
+                  <strong>Attached from Create</strong>
+                  <div className="gif-thumbs">
+                    {attached.map((a) => (
+                      <div key={a.url} className="gif-thumb"><img src={a.url} alt={a.name} /></div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               {showGifs ? <GifPicker onPick={(choice) => { setGif(choice); setShowGifs(false); }} /> : null}
               {gif ? <img className="media" src={gif.preview} alt="Selected GIF" /> : null}
             </>

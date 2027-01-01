@@ -12,6 +12,7 @@
     "@electric-sql/pglite": "^0.6.4",
     "@tensorflow/tfjs": "^4.22.0",
     "@tensorflow/tfjs-backend-wasm": "^4.22.0",
+    "gifenc": "^1.0.3",
     "jpeg-js": "^0.4.4",
     "next": "^15.5.31",
     "nsfwjs": "^4.3.0",

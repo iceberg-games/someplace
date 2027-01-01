@@ -1271,3 +1271,19 @@ html[data-owner-rainbow="true"] .shell header.top {
 @media (prefers-reduced-motion: reduce) {
   .dt-heart, .dt-spark, .pixel-confetti i, .typing-dots i { animation-duration: 0.01s !important; }
 }
+
+/* Create tools: GIF Maker and AI Picture Maker */
+.create-card { text-decoration: none; color: inherit; gap: 6px; }
+.create-card strong { font-size: 18px; }
+.create-card.coming-soon { opacity: 0.7; border-style: dashed; }
+.gif-thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+.gif-thumb { width: 92px; display: flex; flex-direction: column; gap: 4px; }
+.gif-thumb img { width: 92px; height: 92px; object-fit: cover; border: 2px solid var(--border, #3a2d5c); image-rendering: auto; }
+.swatch { width: 30px; height: 30px; border-radius: 6px; border: 2px solid #000; box-shadow: 0 0 0 2px #fff; padding: 0; cursor: pointer; }
+.ai-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ai-grid.single { grid-template-columns: minmax(0, 1fr); }
+.ai-result { gap: 6px; }
+.ai-result img { width: 100%; height: auto; display: block; border: 2px solid var(--border, #3a2d5c); }
+.create-page input[type="range"] { width: 100%; }
+.create-page label { display: flex; flex-direction: column; gap: 4px; }
+.create-page label.row { flex-direction: row; align-items: center; }

@@ -3,6 +3,10 @@ declare module "jpeg-js" {
     data: Buffer | Uint8Array,
     opts?: { useTArray?: boolean; maxMemoryUsageInMB?: number },
   ): { width: number; height: number; data: Uint8Array };
+  export function encode(
+    imgData: { data: Buffer | Uint8Array; width: number; height: number },
+    quality?: number,
+  ): { data: Buffer; width: number; height: number };
 }
 
 declare module "pngjs" {
