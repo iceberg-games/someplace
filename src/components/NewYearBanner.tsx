@@ -87,7 +87,7 @@ export function NewYearBanner() {
     ) : null}
     {event.kind === "birthday" ? (
       <div className="birthday-site-decor" aria-hidden="true" data-testid="birthday-decorations">
-        {["🎈","🎉","🎈","🎂","🎈","🎉","🎈","🎂"].map((emoji,i)=><span key={i} className="birthday-float" style={{left:(i<4 ? i*3 : 88+(i-4)*3)+"%",top:(12+((i*17)%65))+"%",animationDelay:(-i*.7)+"s"}}>{emoji}</span>)}
+        {["🎈","🎉","🎈","🎂","🎈","🎉","🎈","🎂"].map((emoji,i)=><span key={i} className="birthday-float" style={{left:i<4 ? "4px" : "auto",right:i<4 ? "auto" : "4px",top:(12+((i*17)%65))+"%",animationDelay:(-i*.7)+"s"}}>{emoji}</span>)}
         {Array.from({length:24},(_,i)=><i key={i} style={{left:((i*37)%100)+"%",background:event.colors[i%event.colors.length],animationDelay:(-((i*7)%12))+"s",animationDuration:(9+i%5)+"s"}}/>)}
       </div>
     ) : (
