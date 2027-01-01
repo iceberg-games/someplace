@@ -41,6 +41,17 @@ export function ConnectionStatus() {
 
     const originalFetch = window.fetch.bind(window);
     window.fetch = async (input, init) => {
+      // These requests wait for AI generation or upload checks and show their own progress.
+      const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      let expectedSlow = false;
+      try {
+        const url = new URL(raw, window.location.href);
+        expectedSlow = url.origin === window.location.origin &&
+          ["/api/ai-image", "/api/profile/picture", "/api/generate"].includes(url.pathname);
+      } catch {
+        // Let the original fetch report invalid URLs.
+      }
+      if (expectedSlow) return originalFetch(input, init);
       const started = Date.now();
       const timer = window.setTimeout(() => setSlow(true), 5000);
       try {
