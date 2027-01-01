@@ -999,3 +999,10 @@ form [hidden] { display: none !important; }
 }
 
 .profile-moderation { gap: 8px; flex-wrap: wrap; }
+
+@keyframes overlayHeart {
+ 0% { opacity: 0; transform: translateY(calc(var(--avatar-size,44px) * .04)) scale(.75); }
+ 25% { opacity: 1; transform: translateY(0) scale(1); }
+ 70% { opacity: 1; }
+ 100% { opacity: 0; transform: translateY(calc(var(--avatar-size,44px) * -.04)) scale(.9); }
+}

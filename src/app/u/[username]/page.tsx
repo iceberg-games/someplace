@@ -165,9 +165,9 @@ export default function ProfilePage() {
 
         <div className="card stack">
           <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-            <div className="row" style={{ alignItems: "center" }}>
+            <div className="row profile-identity" style={{ alignItems: "center", flexWrap: "nowrap", flex: "1 1 220px", minWidth: 0 }}>
               <Avatar large username={profile.username} src={profile.avatarId ? "/api/media/" + profile.avatarId : null} frame={custom.avatarFrame} tester={Boolean(profile.isTester)} />
-              <div>
+              <div style={{ minWidth: 0, flex: 1, overflowWrap: "anywhere" }}>
                 <h2 className={custom.nameEffect !== "none" ? `name-${custom.nameEffect}` : ""}>
                   {profile.displayName}
                 </h2>

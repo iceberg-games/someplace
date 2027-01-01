@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { BAN_MASCOT } from "./ban-mascot";
 import { sanitizeAvatarOverlay } from "@/lib/avatar-overlays";
 
 type Layer = {
@@ -26,7 +27,11 @@ export function AvatarOverlayArt({ overlay }: { overlay?: string | null }) {
       {layers.map((layer, i) => {
         const content = (
           <g className={"overlay-anim overlay-" + layer.anim} style={{ animationDelay: layer.delay + "s" }}>
-            {layer.paths.map((p, j) => <path key={j} d={p.d} fill={p.fill} />)}
+            {layer.peek ? (
+              <g transform="translate(29 28) scale(0.625)">
+                {BAN_MASCOT.map(([x, y, w, h, color], j) => <rect key={j} x={x} y={y} width={w} height={h} fill={color} />)}
+              </g>
+            ) : layer.paths.map((p, j) => <path key={j} d={p.d} fill={p.fill} />)}
           </g>
         );
         return layer.peek ? <g key={i} clipPath={"url(#overlay-" + id + ")"}>{content}</g> : <g key={i}>{content}</g>;
