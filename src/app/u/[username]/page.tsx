@@ -1,6 +1,7 @@
 "use client";
 
 import { ProfileSong } from "@/components/ProfileSong";
+import { NewYearProfile } from "@/components/NewYearProfile";
 import { ProfilePersonalization } from "@/components/ProfilePersonalization";
 import { ResetProfileButton } from "@/components/ResetProfileButton";
 import { ProfileModerationControls } from "@/components/ProfileModerationControls";
@@ -177,6 +178,7 @@ export default function ProfilePage() {
           )
         ) : null}
 
+<NewYearProfile username={profile.username} isMe={isMe}>
         <div className="card stack">
           <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
             <div className="row profile-identity" style={{ alignItems: "center", flexWrap: "nowrap", flex: "1 1 220px", minWidth: 0 }}>
@@ -332,6 +334,7 @@ export default function ProfilePage() {
             </div>
           ) : null}
         </div>
+</NewYearProfile>
 
         {sections
           .filter((s) => s.visible)

@@ -2,9 +2,10 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import { AvatarOverlayArt } from "./AvatarOverlay";
+import { NewYearArt } from "./NewYearArt";
 import { sanitizeAvatarOverlay, type AvatarOverlay } from "@/lib/avatar-overlays";
 
-type Decoration = { username: string; avatarId: string | null; frame: string; overlay?: string; tester: boolean; isTester: boolean; online?: boolean };
+type Decoration = { username: string; avatarId: string | null; frame: string; overlay?: string; tester: boolean; isTester: boolean; online?: boolean; newYear?: { avatar?: string; frame?: string; badge?: string } };
 const cache = new Map<string, { value: Decoration | null; at: number }>();
 const pending = new Map<string, ((d: Decoration | null) => void)[]>();
 let timer: number | null = null;
@@ -144,7 +145,8 @@ export function Avatar({
         </span>
       ) : null}
       {!preview && data?.online ? <span className="online-dot" title="Online now" aria-label="Online now" /> : null}
-      <AvatarOverlayArt overlay={decoration} />
+      {!(!preview && data?.newYear?.avatar) ? <AvatarOverlayArt overlay={decoration} /> : null}
+      {!preview && data?.newYear?.avatar ? <span className="ny-avatar-overlay"><NewYearArt item={data.newYear.avatar} /></span> : null}
       {safeFrame === "owner" ? <span className="owner-crown" aria-hidden="true">♛</span> : null}
     </span>
   );

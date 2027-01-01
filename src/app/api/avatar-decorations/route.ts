@@ -1,6 +1,7 @@
 import { sql } from "@/lib/db";
 import { sanitizeAvatarOverlay } from "@/lib/avatar-overlays";
 import { json } from "@/lib/http";
+import { equippedNewYear } from "@/lib/new-year-server";
 import { visibleAvatarFrame } from "@/lib/perks";
 
 export async function GET(request: Request) {
@@ -15,6 +16,7 @@ export async function GET(request: Request) {
      where lower(u.username) = any($1::text[]) and u.is_banned = false`,
     [names],
   );
+  const seasonal = await equippedNewYear(names);
   return json({
     decorations: rows.map((r) => ({
       username: r.username,
@@ -24,6 +26,7 @@ export async function GET(request: Request) {
       tester: r.is_tester,
       isTester: r.is_tester,
       online: Boolean(r.online),
+      newYear: seasonal[r.username.toLowerCase()] ?? {},
     })),
   });
 }
