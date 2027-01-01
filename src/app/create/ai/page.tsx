@@ -161,7 +161,7 @@ export default function AiPicturePage() {
           <Link className="btn sm" href="/create">All create tools</Link>
         </div>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-          Describe a picture and the AI draws it. Kid-friendly pictures only. Fun cartoon action is welcome; sexual, gory, and scary horror ideas are blocked.
+          Describe a picture and the AI draws it. Monsters, spooky scenes, and action are welcome. Sexual or nude pictures and pictures with blood, gore, or graphic injuries are blocked.
         </p>
         {signedIn === false ? (
           <p className="notice">

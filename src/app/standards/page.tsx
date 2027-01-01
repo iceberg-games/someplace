@@ -15,9 +15,9 @@ export default function StandardsPage() {
           <li>No bullying, threats, or harassment, and nothing illegal.</li>
           <li>Keep personal information private, like your full name, address, school, phone number, and passwords.</li>
         </ul>
-        <p>Cartoons, pixel art, and memes are welcome. The AI Picture Maker follows stricter kid-friendly rules and does not create sexual, gory, or horror pictures.</p>
-        <p>Uploads are checked before they go public. Characters that may be copyrighted are flagged for an admin to review, since they may be your own creations.</p>
-        <p>If a check cannot finish, your upload is allowed and an admin may review it. If a violation is confirmed, you will see “Your video was terminated for violating our services.”</p>
+        <p>Cartoons, pixel art, and memes are welcome. The AI Picture Maker can create monsters, zombies, spooky horror scenes, and non-graphic action, including characters holding weapons. It does not create sexual or nude pictures, or pictures with blood, gore, dismemberment, or graphic injuries.</p>
+        <p>AI checks each post before it goes public. If a post breaks these rules, only that post is blocked and you will see a message. A blocked post never bans, suspends, gives a strike to, or otherwise penalizes your account, because accounts can be hacked. Only an admin can ban an account manually. Characters that may be copyrighted are flagged for an admin to review, since they may be your own creations.</p>
+        <p>If a check cannot finish, your upload is allowed and an admin may review it. If a post is found to break the rules, that post may be blocked or removed.</p>
         <p>GIF search sends the words you type to KLIPY or GIPHY when one of those keys is set. If an optional moderation key is set, an upload may also be sent to that moderation service for a second check.</p>
       </div>
     </Shell>

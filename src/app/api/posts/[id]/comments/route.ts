@@ -30,7 +30,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const parentId = body?.parentId?.trim() || null;
   if (!text && !gifUrl) return bad("Write a comment or add a GIF.");
   if (gifUrl && !allowedGifUrl(gifUrl)) return bad("That GIF link is not allowed.");
-  if (textViolation(text)) return bad("Your video was terminated for violating our services.");
+  if (textViolation(text)) return bad("This comment was blocked because it doesn't follow our community standards. Your account has not been penalized.");
 
   let parentAuthorId: string | null = null;
   if (parentId) {

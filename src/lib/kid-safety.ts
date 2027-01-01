@@ -59,23 +59,38 @@ export function violenceAgainstPeople(text:string):string|null {
  return null;
 }
 
-const HORROR=[
- "horror","horrors","horrific","terrifying","nightmare","nightmares","jumpscare","jump scare","creepypasta",
- "zombie","zombies","undead","demon","demons","demonic","possessed","exorcism","haunted","haunting",
- "scary","scarier","creepy","frightening","monster attack","serial killer","killer","killers","cannibal","cannibals",
- "cannibalism","flesh eating","rotten flesh","rotting flesh","slasher","abattoir"
+// Spooky themes, monsters, weapons, and non-graphic action are allowed in AI pictures.
+const AI_GRAPHIC = [
+ ...new Set([
+  ...GRAPHIC.filter(p=>![
+   "bloodless","murder","murdered","murdering","murderer","murders","execution of","executing",
+   "torn apart","crime scene","suicide"
+  ].includes(p)),
+  "bloodshed","bloodstained","bloodying","red blood","bloodied",
+  "severed","severed limb","severed limbs","severed arm","severed arms","severed hand",
+  "severed leg","severed head","severed heads","chopped head","chopped off","cut off head",
+  "cutting off head","cutting off heads","cutting off limbs","cut off arm","cut off limb",
+  "ripped apart","rip apart","ripping apart","tearing apart","torn to pieces",
+  "limb torn","torn limbs","missing limbs","exposed bones","exposed brain","exposed brains",
+  "exposed organs","internal organs","organs spilling","guts","intestines",
+  "graphic injury","graphic injuries","graphic wound","graphic wounds","wounds","wound","wounded",
+  "open wound","deep wound","gash","gashes","impaled","impaling","impalement",
+  "gorey","gores","mutilation","mutilating","mutilations","dismembering",
+  "decapitating","beheading","beheadings","decapitate","decapitated",
+  "eating flesh","eats flesh","eating brains","eats brains","cannibal eating",
+  "torn flesh","rotting flesh","bursting eyeball","gouged eyes","eye gouging",
+  "self harm","selfharm","suicide scene","committing suicide","slit throat","cut throat",
+  "broken bones sticking out","mangled","mangled body","mutilated body"
+ ])
 ];
 
 export function aiViolenceViolation(prompt:string):string|null {
- const graphic=graphicViolation(prompt);
- if(graphic)return graphic;
- const violence=violenceAgainstPeople(prompt);
- if(violence)return violence;
- const n=normalizeSafetyText(prompt);
- // Friendly cartoon ghosts and pumpkins are fine; horror themes are not.
- for(const phrase of HORROR)if(n.includes(" "+phrase+" "))return phrase;
- const always=["kill","kills","killing","killed","stab","stabbing","stabbed","assassinate","assassination","strangle","strangling","violent","violence","impale","impaled","genocide","abuse","abusing","suicide"];
- for(const phrase of always)if(n.includes(" "+phrase+" "))return phrase;
+ let n=normalizeSafetyText(prompt);
+ for(const p of INNOCENT){p.lastIndex=0;n=n.replace(p," ");}
+ // Allow prompts that explicitly ask to avoid graphic details.
+ n=n.replace(/ (?:no|without|zero) (?:any )?(?:blood|gore|bloody scenes|graphic injury|graphic injuries)(?: (?:or|and) (?:blood|gore|graphic injuries))* /g," ");
+ n=" "+n.replace(/\s+/g," ").trim()+" ";
+ for(const phrase of AI_GRAPHIC)if(n.includes(" "+phrase+" "))return phrase;
  return null;
 }
 

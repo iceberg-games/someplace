@@ -3,7 +3,7 @@ import { aiViolenceViolation, graphicViolation } from "./kid-safety";
 
 // Prompt policy for the AI picture generator.
 // Blocks sexual / nude / explicit prompts and anything sexual involving minors.
-// Kid-friendly: graphic content, horror, and violence against people are blocked. Cartoon action is allowed.
+// Spooky scenes, monsters, weapons, and non-graphic action are allowed. Graphic content and sexual content are blocked.
 
 const LEET: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i", "|": "i" };
 
@@ -67,4 +67,4 @@ export function checkImagePrompt(prompt: string): PromptCheck {
 }
 
 export const PROMPT_BLOCK_MESSAGE =
-  "Someplace is for kids, so the AI picture maker can't make sexual, gory, bloody, or scary horror pictures, or pictures of people being hurt. Try a friendly idea, like a pixel knight fighting a slime!";
+  "The AI picture maker can't make sexual or nude pictures, or pictures with blood, gore, or graphic injuries. Spooky monsters and action scenes are okay if there's no blood or gore!";

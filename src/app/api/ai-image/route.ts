@@ -94,7 +94,7 @@ export async function POST(request: Request) {
   }
 
   const seed = Number.isFinite(body?.seed) ? Math.abs(Math.floor(Number(body?.seed))) % 1_000_000 : Math.floor(Math.random() * 1_000_000);
-  const fullPrompt = STYLES[style] + ", " + prompt;
+  const fullPrompt = STYLES[style] + ", " + prompt + ". No blood, no gore, no graphic injuries, all characters clothed.";
   const url =
     "https://image.pollinations.ai/prompt/" + encodeURIComponent(fullPrompt) +
     "?width=768&height=768&seed=" + seed + "&nologo=false&referrer=someplace";

@@ -364,7 +364,7 @@ async function scanUpload(input: ModerationInput, textHit: string | null): Promi
         try {
           const visualSafety = await scanVisualSafety(frame);
           const markedGame = Boolean(input.postUpload && (input.selfTaggedGameViolence || input.gameContent));
-          if (visualSafety.gore >= 0.45 && (markedGame || isGraphicImage(visualSafety))) {
+          if (visualSafety.gore >= 0.45 && (input.aiGenerated ? visualSafety.gore >= 0.8 : (markedGame || isGraphicImage(visualSafety)))) {
             if (!input.postUpload) {
               scan.clear = "graphic violence " + visualSafety.gore.toFixed(2);
             } else if (visualSafety.photo >= 0.5 && !markedGame) {

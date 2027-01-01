@@ -9,6 +9,6 @@ export const LIMITS = {
   ticker: 140,
 } as const;
 
-export const BLOCK_VIOLATION = "Your video was terminated for violating our services";
+export const BLOCK_VIOLATION = "This post was blocked because it doesn't follow our community standards. Your account has not been penalized.";
 export const BLOCK_FAILURE = "Something went wrong";
 export const CHECKING = "Checking your upload...";

@@ -80,12 +80,12 @@ test('kid-friendly cartoon action and memes are allowed; prohibited content is b
   }
 });
 
-test('AI picture prompts block gore, horror and violence but allow cartoon action', () => {
+test('AI picture prompts allow spooky scenes and action but block graphic and sexual content', () => {
   const { checkImagePrompt } = loader()('src/lib/ai-prompt-policy');
-  for (const prompt of ['a pixel knight fighting a slime', 'a cute dragon flying over a castle', 'cartoon robot battling a giant robot', 'a friendly ghost at a birthday party', 'a knight holding a sword beside a castle']) {
+  for (const prompt of ['a pixel knight fighting a slime', 'a cute dragon flying over a castle', 'scary monster', 'zombie in a dark hallway', 'a guy with a club', 'creepy horror monster', 'spooky haunted house', 'soldier shooting at zombies', 'a man punching a villain', 'knife held by a detective', 'a scary skeleton king', 'zombie with no blood or gore']) {
     assert.equal(checkImagePrompt(prompt).blocked, false, prompt);
   }
-  for (const prompt of ['zombie with bloody axe, pixel art', 'gore', 'horror movie monster', 'a man punching a woman', 'soldier shooting at people', 'knife stabbing a person', 'a naked adult', 'b l o o d everywhere', 'g0re art']) {
+  for (const prompt of ['zombie with bloody axe, pixel art', 'zombie with bloody axe', 'gore', 'dismembered zombie', 'severed head', 'graphic injury', 'a naked adult', 'b l o o d everywhere', 'g0re art', 'scary monster, nude']) {
     assert.equal(checkImagePrompt(prompt).blocked, true, prompt);
   }
 });
@@ -307,4 +307,25 @@ test('personalization defaults keep game violence blurred and allow song autopla
   assert.equal(p.sanitizePersonalization({autoplayProfileSongs:false}).autoplayProfileSongs,false);
   assert.equal(p.APP_ICONS.length,12);
   assert.equal('showGameViolence' in p.publicPersonalization(d),false);
+});
+
+test('bans are manual admin actions and users cannot delete their own accounts', () => {
+  const files=[];
+  function walk(dir){
+    for(const entry of fs.readdirSync(dir,{withFileTypes:true})){
+      const f=path.join(dir,entry.name);
+      if(entry.isDirectory())walk(f);
+      else if(/\.(ts|tsx|js|mjs)$/.test(entry.name))files.push(f);
+    }
+  }
+  walk(path.join(root,'src'));
+  for(const f of files){
+    const s=fs.readFileSync(f,'utf8');
+    const relative=path.relative(root,f).split(path.sep).join('/');
+    assert.doesNotMatch(s,/delete\s+from\s+(?:public\.)?users\b/i,relative);
+    assert.doesNotMatch(s,/>\s*(?:delete|close|deactivate)\s+(?:my\s+|your\s+)?account\s*</i,relative);
+    if(/banUserWithIps\s*\(|update\s+users\s+set\s+is_banned\s*=\s*true|insert\s+into\s+banned_ips/i.test(s)){
+      assert.ok(['src/lib/ipban.ts','src/app/api/admin/route.ts'].includes(relative),relative);
+    }
+  }
 });
