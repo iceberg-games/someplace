@@ -197,7 +197,19 @@ textarea { min-height: 100px; resize: vertical; }
 }
 .avatar { width: 44px; height: 44px; border-radius: 14px; object-fit: cover; background: var(--bg); flex-shrink: 0; }
 .avatar-lg { width: 72px; height: 72px; border-radius: 20px; object-fit: cover; background: var(--bg); flex-shrink: 0; }
-.banner { width: 100%; height: 168px; object-fit: cover; border-radius: var(--radius); background: var(--bg); display: block; }
+.banner {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: auto;
+  max-height: none;
+  object-fit: contain;
+  object-position: center;
+  border-radius: var(--radius);
+  background: var(--bg);
+  display: block;
+  flex-shrink: 0;
+}
 .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .grid a, .grid div { aspect-ratio: 1; overflow: hidden; border-radius: 12px; background: var(--bg); }
 .grid img, .grid video { width: 100%; height: 100%; object-fit: cover; }
