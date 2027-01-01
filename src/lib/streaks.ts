@@ -49,7 +49,7 @@ export async function recordUploadStreak(userId: string): Promise<void> {
 export async function notifyUser(opts: {
   userId: string;
   actorId?: string | null;
-  kind: "upload" | "subscribe" | "like" | "comment" | "reply" | "pin";
+  kind: "upload" | "subscribe" | "like" | "comment" | "reply" | "pin" | "mention";
   postId?: string | null;
   message: string;
 }): Promise<void> {

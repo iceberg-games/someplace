@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PostCard, type Post } from "@/components/PostCard";
 import { Shell } from "@/components/Shell";
+import { SurpriseButton } from "@/components/SurpriseButton";
 import { CATEGORIES, formatDuration } from "@/lib/categories";
 import { api } from "@/lib/client";
 
@@ -55,6 +56,8 @@ export default function HomePage() {
         <div className="row" style={{ justifyContent: "space-between" }}>
           <h2>Home</h2>
           <div className="row" style={{ gap: 6 }}>
+            <SurpriseButton />
+            <Link className="btn sm" href="/leaderboard">🏆 Top Creators</Link>
             <Link className="btn sm" href="/shorts">Shorts</Link>
             <Link className="btn sm primary" href="/compose">+ Upload</Link>
           </div>

@@ -15,6 +15,7 @@ export async function GET() {
     last_gif: string | null;
     last_at: string | null;
     unread_count: string;
+    online: boolean;
   }>(
     `select u.id, u.username, u.display_name, p.avatar_media_id,
             lm.body as last_body,
@@ -23,7 +24,8 @@ export async function GET() {
             (
               select count(*)::text from direct_messages dm
               where dm.sender_id = u.id and dm.receiver_id = $1 and dm.read_at is null and dm.removed_at is null
-            ) as unread_count
+            ) as unread_count,
+            (u.last_seen_at is not null and u.last_seen_at > now() - interval '5 minutes') as online
      from friend_requests fr
      join users u on u.id = case when fr.sender_id = $1 then fr.receiver_id else fr.sender_id end
      left join profiles p on p.user_id = u.id
@@ -54,6 +56,7 @@ export async function GET() {
     lastMessage: f.last_body || (f.last_gif ? "[GIF]" : null),
     lastAt: f.last_at,
     unreadCount: Number(f.unread_count ?? 0),
+    online: Boolean(f.online),
   }));
 
   const totalUnread = conversations.reduce((sum, c) => sum + c.unreadCount, 0);

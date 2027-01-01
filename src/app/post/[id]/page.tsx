@@ -7,6 +7,8 @@ import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { GifPicker, type GifChoice } from "@/components/GifPicker";
 import { ModelViewer } from "@/components/ModelViewer";
+import { DoubleTapLike } from "@/components/DoubleTapLike";
+import { MentionText } from "@/components/MentionText";
 import { type Post } from "@/components/PostCard";
 import { Shell } from "@/components/Shell";
 import { VideoPlayer } from "@/components/VideoPlayer";
@@ -23,6 +25,7 @@ type CommentItem = {
   avatarId: string | null;
   gifUrl: string | null;
   isSample: boolean;
+  reactions?: { emoji: string; count: number; reacted: boolean }[];
   createdAt: string;
 };
 
@@ -83,6 +86,31 @@ export default function PostPage() {
     setShowPlaylistMenu((s) => !s);
   };
 
+  async function doubleTapLike() {
+    if (!post || post.liked) return;
+    try {
+      const d = await api(`/api/posts/${post.id}/like`, { method: "POST" });
+      setPost((prev) =>
+        prev ? { ...prev, liked: d.liked, likeCount: d.likeCount, disliked: d.disliked, dislikeCount: d.dislikeCount } : prev,
+      );
+    } catch {
+      setNote("Sign in to like posts.");
+    }
+  }
+
+  async function reactToComment(commentId: string, emoji: string) {
+    try {
+      await api(`/api/comments/${commentId}/react`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ emoji }),
+      });
+      load();
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : "Sign in to react.");
+    }
+  }
+
   const isAuthor = Boolean(viewer && post && (viewer.username === post.author.username || viewer.isAdmin));
   const firstVideo = post?.media.find((m) => m.kind === "video");
   const topComments = comments.filter((c) => !c.parentId);
@@ -104,6 +132,7 @@ export default function PostPage() {
         {post ? (
           <>
             {firstVideo ? (
+              <DoubleTapLike onLike={doubleTapLike}>
               <VideoPlayer
                 src={`/api/media/${firstVideo.id}`}
                 poster={post.thumbnailId ? `/api/media/${post.thumbnailId}` : null}
@@ -112,6 +141,7 @@ export default function PostPage() {
                 theater={theater}
                 onToggleTheater={() => setTheater((t) => !t)}
               />
+              </DoubleTapLike>
             ) : null}
 
             <div className="card stack">
@@ -201,6 +231,23 @@ export default function PostPage() {
                   Share
                 </button>
                 {viewer ? (
+                  <button
+                    className={`btn sm${post.saved ? " primary" : ""}`}
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const d = await api(`/api/posts/${post.id}/save`, { method: "POST" });
+                        setPost((prev) => (prev ? { ...prev, saved: Boolean(d.saved) } : prev));
+                        setNote(d.saved ? "Saved! Find it on your Saved page." : "Removed from Saved.");
+                      } catch (err) {
+                        setNote(err instanceof Error ? err.message : "Sign in to save posts.");
+                      }
+                    }}
+                  >
+                    {post.saved ? "🔖 Saved" : "🔖 Save"}
+                  </button>
+                ) : null}
+                {viewer ? (
                   <>
                     <button
                       className="btn sm"
@@ -277,12 +324,12 @@ export default function PostPage() {
 
               {note ? <p className="muted" style={{ margin: 0 }}>{note}</p> : null}
 
-              {post.gifUrl ? <img className="media" src={post.gifUrl} alt="GIF" /> : null}
+              {post.gifUrl ? <DoubleTapLike onLike={doubleTapLike}><img className="media" src={post.gifUrl} alt="GIF" /></DoubleTapLike> : null}
               {post.media
                 .filter((m) => !firstVideo || m.id !== firstVideo.id)
                 .map((item) => (
                   <div key={item.id} className="stack">
-                    {item.kind === "image" ? <img className="media" src={`/api/media/${item.id}`} alt="" /> : null}
+                    {item.kind === "image" ? <DoubleTapLike onLike={doubleTapLike}><img className="media" src={`/api/media/${item.id}`} alt="" /></DoubleTapLike> : null}
                     {item.kind === "video" ? <video className="media" src={`/api/media/${item.id}`} controls playsInline /> : null}
                     {item.kind === "audio" ? <audio src={`/api/media/${item.id}`} controls /> : null}
                     {item.kind === "model" ? <ModelViewer src={`/api/media/${item.id}`} filename={item.filename} /> : null}
@@ -300,7 +347,7 @@ export default function PostPage() {
                       overflow: "hidden",
                     }}
                   >
-                    {post.body}
+                    <MentionText text={post.body} />
                   </p>
                   {post.body.length > 180 ? (
                     <button className="btn sm" type="button" onClick={() => setDescOpen((d) => !d)} style={{ alignSelf: "flex-start" }}>
@@ -415,7 +462,8 @@ export default function PostPage() {
                         ) : null}
                       </div>
                     </div>
-                    {comment.body ? <p style={{ margin: 0 }}>{comment.body}</p> : null}
+                    {comment.body ? <p style={{ margin: 0 }}><MentionText text={comment.body} /></p> : null}
+                    <CommentReactions reactions={comment.reactions ?? []} canReact={Boolean(viewer)} onReact={(emoji) => reactToComment(comment.id, emoji)} />
                     {comment.gifUrl ? <img className="media" style={{ maxHeight: 200 }} src={comment.gifUrl} alt="GIF" /> : null}
 
                     {replies.map((rep) => (
@@ -435,7 +483,8 @@ export default function PostPage() {
                             </button>
                           ) : null}
                         </div>
-                        {rep.body ? <p style={{ margin: 0 }}>{rep.body}</p> : null}
+                        {rep.body ? <p style={{ margin: 0 }}><MentionText text={rep.body} /></p> : null}
+                        <CommentReactions reactions={rep.reactions ?? []} canReact={Boolean(viewer)} onReact={(emoji) => reactToComment(rep.id, emoji)} />
                         {rep.gifUrl ? <img className="media" style={{ maxHeight: 160 }} src={rep.gifUrl} alt="GIF" /> : null}
                       </div>
                     ))}
@@ -473,5 +522,46 @@ export default function PostPage() {
         ) : null}
       </div>
     </Shell>
+  );
+}
+
+const COMMENT_REACT_CHOICES = ["❤️", "😂", "🔥", "👀", "⭐"];
+
+function CommentReactions({
+  reactions,
+  canReact,
+  onReact,
+}: {
+  reactions: { emoji: string; count: number; reacted: boolean }[];
+  canReact: boolean;
+  onReact: (emoji: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="react-bar comment-react-bar">
+      {reactions.map((r) => (
+        <button
+          key={r.emoji}
+          type="button"
+          className={`react-pill${r.reacted ? " active" : ""}`}
+          disabled={!canReact}
+          onClick={() => onReact(r.emoji)}
+        >
+          {r.emoji} {r.count}
+        </button>
+      ))}
+      {canReact ? (
+        <button type="button" className="react-pill" onClick={() => setOpen((o) => !o)} title="React to comment">
+          + 😊
+        </button>
+      ) : null}
+      {open
+        ? COMMENT_REACT_CHOICES.filter((e) => !reactions.some((r) => r.emoji === e)).map((emoji) => (
+            <button key={emoji} type="button" className="react-pill" onClick={() => { setOpen(false); onReact(emoji); }}>
+              {emoji}
+            </button>
+          ))
+        : null}
+    </div>
   );
 }

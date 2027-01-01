@@ -7,6 +7,7 @@ import { CHECKING, LIMITS } from "@/lib/limits";
 import { safeModerateUpload, type ModerationDecision } from "@/lib/moderation";
 import { prepareUpload, readUploadForm, UploadError, type PreparedUpload } from "@/lib/prepare-upload";
 import { listPosts, uploadRoom } from "@/lib/store";
+import { notifyMentions } from "@/lib/mentions";
 import { notifySubscribersOfUpload, recordUploadStreak } from "@/lib/streaks";
 import { isEmptyPickerFile } from "@/lib/uploads";
 import { extractVideoMeta } from "@/lib/video-meta";
@@ -205,6 +206,7 @@ export async function POST(request: Request) {
       await Promise.all([
         recordUploadStreak(user.id),
         notifySubscribersOfUpload(user.id, user.displayName || user.username, id, title),
+        notifyMentions({ text: `${title} ${body}`, actorId: user.id, actorUsername: user.username, postId: id, where: "post" }),
       ]);
     }
 

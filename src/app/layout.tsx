@@ -5,6 +5,7 @@ import { publicSiteUrl, shareMetadata } from "@/lib/share-metadata";
 import "./globals.css";
 import { ConnectionStatus } from "@/components/ConnectionStatus";
 import { BanStatus } from "@/components/BanStatus";
+import { PixelConfetti } from "@/components/PixelConfetti";
 
 const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
 const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces" });
@@ -43,6 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={`${outfit.variable} ${fraunces.variable} ${literata.variable} ${plex.variable} ${pixel.variable}`}>
         <ConnectionStatus />
         <BanStatus />
+        <PixelConfetti />
         {children}
       </body>
     </html>

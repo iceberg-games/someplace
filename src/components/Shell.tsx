@@ -66,6 +66,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
     { href: "/shorts", label: "Shorts", badge: 0 },
     { href: "/discover", label: "Search", badge: 0 },
     { href: "/playlists", label: "Playlists", badge: 0 },
+    { href: "/saved", label: "Saved", badge: 0 },
+    { href: "/leaderboard", label: "Top Creators", badge: 0 },
     { href: "/chat", label: "Chat", badge: unread },
     { href: "/notifications", label: "Inbox", badge: notifs },
     { href: "/compose", label: "Upload", badge: 0 },

@@ -47,12 +47,21 @@ export async function GET(_request: Request, context: { params: Promise<{ userna
     [user.id, target.id],
   );
 
+  const presence = await sql<{ online: boolean; typing: boolean }>(
+    `select (u.last_seen_at is not null and u.last_seen_at > now() - interval '5 minutes') as online,
+            exists(select 1 from chat_typing t where t.user_id = u.id and t.peer_id = $2 and t.typing_at > now() - interval '6 seconds') as typing
+     from users u where u.id = $1`,
+    [target.id, user.id],
+  ).catch(() => []);
+
   return json({
     friend: {
       id: target.id,
       username: target.username,
       displayName: target.display_name,
       avatarId: target.avatar_media_id,
+      online: Boolean(presence[0]?.online),
+      typing: Boolean(presence[0]?.typing),
     },
     messages: rows.map((m) => ({
       id: m.id,

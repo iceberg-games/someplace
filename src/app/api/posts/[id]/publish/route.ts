@@ -1,6 +1,7 @@
 import { currentUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { assertSameOrigin, bad, json } from "@/lib/http";
+import { notifyMentions } from "@/lib/mentions";
 import { notifySubscribersOfUpload, recordUploadStreak } from "@/lib/streaks";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -9,8 +10,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const user = await currentUser();
   if (!user) return bad("Sign in first.", 401);
   const { id } = await context.params;
-  const rows = await sql<{ author_id: string; status: string; title: string }>(
-    "select author_id, status, title from posts where id = $1",
+  const rows = await sql<{ author_id: string; status: string; title: string; body: string | null }>(
+    "select author_id, status, title, body from posts where id = $1",
     [id],
   );
   if (!rows[0]) return bad("Post not found.", 404);
@@ -20,6 +21,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   await Promise.all([
     recordUploadStreak(user.id),
     notifySubscribersOfUpload(user.id, user.displayName || user.username, id, rows[0].title || ""),
+    notifyMentions({ text: `${rows[0].title || ""} ${rows[0].body || ""}`, actorId: user.id, actorUsername: user.username, postId: id, where: "post" }),
   ]);
   return json({ ok: true });
 }

@@ -7,6 +7,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { PostCard, type Post } from "@/components/PostCard";
 import { Shell } from "@/components/Shell";
+import { SurpriseButton } from "@/components/SurpriseButton";
 import { CATEGORIES, formatCount } from "@/lib/categories";
 import { api } from "@/lib/client";
 
@@ -61,7 +62,13 @@ function DiscoverContent() {
 
   return (
     <div className="stack">
-      <h2>Search & Explore</h2>
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <h2>Search & Explore</h2>
+        <div className="row" style={{ gap: 6 }}>
+          <SurpriseButton />
+          <Link className="btn sm" href="/leaderboard">🏆 Top Creators</Link>
+        </div>
+      </div>
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}

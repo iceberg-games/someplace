@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GifPicker, type GifChoice } from "@/components/GifPicker";
 import { type Post } from "@/components/PostCard";
 import { Shell } from "@/components/Shell";
@@ -20,6 +20,44 @@ export default function ComposePage() {
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
   const [scheduleFor, setScheduleFor] = useState("");
   const [drafts, setDrafts] = useState<Post[]>([]);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const [genOpen, setGenOpen] = useState(false);
+  const [idea, setIdea] = useState("");
+  const [genBusy, setGenBusy] = useState(false);
+  const [genNote, setGenNote] = useState("");
+
+  // Fills the form with a generated draft so the user can edit it. Never posts.
+  async function generatePost() {
+    if (genBusy) return;
+    if (idea.trim().length < 2) {
+      setGenNote("Type an idea first, like 'a funny post about my cat'.");
+      return;
+    }
+    setGenBusy(true);
+    setGenNote("✨ Dreaming up your post...");
+    try {
+      const d = await api("/api/generate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ idea }),
+      });
+      const form = formRef.current;
+      if (form) {
+        const title = form.elements.namedItem("title") as HTMLInputElement | null;
+        const body = form.elements.namedItem("body") as HTMLTextAreaElement | null;
+        const tags = form.elements.namedItem("tags") as HTMLInputElement | null;
+        if (title && d.title) title.value = d.title;
+        if (body) body.value = d.body ?? "";
+        if (tags && d.tags) tags.value = d.tags;
+      }
+      if (d.gif?.url && mode === "post") setGif(d.gif as GifChoice);
+      setGenNote(d.source === "ai" ? "✨ Draft ready! Edit anything you like, then publish when you're happy." : "✨ Draft ready (made with our fun templates)! Edit it, then publish when you're happy.");
+    } catch (err) {
+      setGenNote(err instanceof Error ? err.message : "Couldn't generate right now. Try again.");
+    } finally {
+      setGenBusy(false);
+    }
+  }
 
   const loadDrafts = () =>
     api("/api/posts?drafts=1")
@@ -141,13 +179,46 @@ export default function ComposePage() {
         </div>
 
         <form
+          ref={formRef}
           className="card stack"
           onSubmit={(event) => {
             event.preventDefault();
             submitForm(event.currentTarget, false);
           }}
         >
-          <h2>{mode === "poll" ? "New Community Poll" : "Upload & Post"}</h2>
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <h2 style={{ margin: 0 }}>{mode === "poll" ? "New Community Poll" : "Upload & Post"}</h2>
+            <button className="btn sm generate-btn" type="button" onClick={() => setGenOpen((o) => !o)}>
+              {genOpen ? "Hide Generate" : "✨ Generate"}
+            </button>
+          </div>
+          {genOpen ? (
+            <div className="generate-box stack">
+              <strong>✨ Generate a post from an idea</strong>
+              <div className="row" style={{ flexWrap: "nowrap" }}>
+                <input
+                  value={idea}
+                  maxLength={200}
+                  onChange={(e) => setIdea(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void generatePost();
+                    }
+                  }}
+                  placeholder="e.g. a funny post about my cat"
+                  style={{ flex: 1, minWidth: 0 }}
+                />
+                <button className="btn sm primary" type="button" disabled={genBusy} onClick={() => void generatePost()}>
+                  {genBusy ? "Generating..." : "Generate"}
+                </button>
+              </div>
+              <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+                It writes a caption with hashtags and picks a matching GIF, then fills in the form. Nothing gets posted until you press Publish.
+              </p>
+              {genNote ? <p style={{ margin: 0 }}>{genNote}</p> : null}
+            </div>
+          ) : null}
           <input name="title" placeholder={mode === "poll" ? "Poll question" : "Video or post title (optional)"} maxLength={120} />
           <textarea name="body" placeholder={mode === "poll" ? "Extra context (optional)" : "Description, thoughts, or #hashtags..."} />
 

@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { CursorEffects } from "@/components/CursorEffects";
 import { PostCard, type Post } from "@/components/PostCard";
 import { Shell } from "@/components/Shell";
+import { ProfileShareButton } from "@/components/ProfileShareButton";
 import { formatCount } from "@/lib/categories";
 import { api, applyTheme } from "@/lib/client";
 import {
@@ -198,10 +199,12 @@ export default function ProfilePage() {
             </div>
 
             <div className="row" style={{ gap: 6 }}>
+              {!isMe ? <ProfileShareButton username={profile.username} /> : null}
               {isMe ? (
                 <>
                   <Link className="btn sm primary" href="/studio">Customize Channel</Link>
                   <Link className="btn sm" href="/analytics">Analytics</Link>
+                  <ProfileShareButton username={profile.username} />
                 </>
               ) : me ? (
                 <>

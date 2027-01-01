@@ -4,7 +4,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { AvatarOverlayArt } from "./AvatarOverlay";
 import { sanitizeAvatarOverlay, type AvatarOverlay } from "@/lib/avatar-overlays";
 
-type Decoration = { username: string; avatarId: string | null; frame: string; overlay?: string; tester: boolean; isTester: boolean };
+type Decoration = { username: string; avatarId: string | null; frame: string; overlay?: string; tester: boolean; isTester: boolean; online?: boolean };
 const cache = new Map<string, { value: Decoration | null; at: number }>();
 const pending = new Map<string, ((d: Decoration | null) => void)[]>();
 let timer: number | null = null;
@@ -143,6 +143,7 @@ export function Avatar({
           <span>TESTERS</span>
         </span>
       ) : null}
+      {!preview && data?.online ? <span className="online-dot" title="Online now" aria-label="Online now" /> : null}
       <AvatarOverlayArt overlay={decoration} />
       {safeFrame === "owner" ? <span className="owner-crown" aria-hidden="true">♛</span> : null}
     </span>

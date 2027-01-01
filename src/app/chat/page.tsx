@@ -16,6 +16,7 @@ type Conversation = {
   lastMessage: string | null;
   lastAt: string | null;
   unreadCount: number;
+  online?: boolean;
 };
 
 type Message = {
@@ -41,6 +42,17 @@ export default function ChatPage() {
   const [error, setError] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const [friendOnline, setFriendOnline] = useState(false);
+  const [friendTyping, setFriendTyping] = useState(false);
+  const lastTypingSent = useRef(0);
+
+  // Tell the friend we're typing, at most once every 3 seconds.
+  const signalTyping = (username: string) => {
+    const now = Date.now();
+    if (!username || now - lastTypingSent.current < 3000) return;
+    lastTypingSent.current = now;
+    api(`/api/chat/${encodeURIComponent(username)}/typing`, { method: 'POST' }).catch(() => {});
+  };
 
   useEffect(() => {
     api("/api/me").then((d) => setIsAdmin(Boolean(d.user?.isAdmin))).catch(() => {});
@@ -65,6 +77,8 @@ export default function ChatPage() {
       .then((data) => {
         setFriendName(data.friend?.displayName || username);
         setMessages(data.messages ?? []);
+        setFriendOnline(Boolean(data.friend?.online));
+        setFriendTyping(Boolean(data.friend?.typing));
         setError("");
       })
       .catch((err) => setError(err.message));
@@ -78,6 +92,9 @@ export default function ChatPage() {
 
   useEffect(() => {
     if (!active) return;
+    setFriendTyping(false);
+    setFriendOnline(false);
+    lastTypingSent.current = 0;
     loadMessages(active);
     const timer = setInterval(() => loadMessages(active), 3500);
     return () => clearInterval(timer);
@@ -139,6 +156,7 @@ export default function ChatPage() {
                   <span className="row" style={{ gap: 8, minWidth: 0, flexWrap: "nowrap" }}>
                     <Avatar username={c.username} src={c.avatarId ? "/api/media/" + c.avatarId : null} size={36} />
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.displayName}</span>
+                    {c.online ? <span className="online-label" title="Online now"><span className="online-dot inline" aria-label="Online now" /></span> : null}
                   </span>
                   {c.unreadCount > 0 ? <span className="pill-count">{c.unreadCount}</span> : null}
                 </button>
@@ -151,6 +169,11 @@ export default function ChatPage() {
                   <div className="row" style={{ justifyContent: "space-between" }}>
                     <Link href={`/u/${active}`}>
                       <span style={{ marginRight: 8 }}><Avatar username={active} size={40} /></span><strong>{friendName || `@${active}`}</strong> <span className="muted">@{active}</span>
+                      {friendOnline ? (
+                        <span className="online-label"><span className="online-dot inline" aria-hidden="true" /> Online now</span>
+                      ) : (
+                        <span className="muted offline-label">Offline</span>
+                      )}
                     </Link>
                   </div>
 
@@ -183,6 +206,12 @@ export default function ChatPage() {
                         </div>
                       </div>
                     ))}
+                    {friendTyping ? (
+                      <div className="typing-indicator" role="status" aria-live="polite">
+                        <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span>
+                        {friendName || `@${active}`} is typing…
+                      </div>
+                    ) : null}
                     <div ref={endRef} />
                   </div>
 
@@ -214,7 +243,10 @@ export default function ChatPage() {
                   <form className="row" onSubmit={send}>
                     <input
                       value={text}
-                      onChange={(event) => setText(event.target.value)}
+                      onChange={(event) => {
+                        setText(event.target.value);
+                        if (event.target.value.trim()) signalTyping(active);
+                      }}
                       placeholder={`Message @${active}...`}
                     />
                     <button className="btn primary" type="submit">Send</button>

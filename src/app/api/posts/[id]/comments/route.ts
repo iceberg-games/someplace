@@ -5,6 +5,7 @@ import { assertSameOrigin, bad, json } from "@/lib/http";
 import { LIMITS } from "@/lib/limits";
 import { textViolation } from "@/lib/moderation";
 import { notifyUser } from "@/lib/streaks";
+import { notifyMentions } from "@/lib/mentions";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const blocked = assertSameOrigin(request);
@@ -64,6 +65,15 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       message: `@${user.username} commented on ${post[0].title ? `"${post[0].title.slice(0, 40)}"` : "your post"}`,
     });
   }
+
+  await notifyMentions({
+    text,
+    actorId: user.id,
+    actorUsername: user.username,
+    postId: id,
+    where: "comment",
+    skipUserIds: [parentAuthorId ?? post[0].author_id],
+  });
 
   return json({ ok: true, id: commentId });
 }

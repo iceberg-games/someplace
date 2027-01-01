@@ -92,6 +92,15 @@ export async function currentUser(): Promise<SessionUser | null> {
   );
   const row = rows[0];
   if (!row || row.is_banned) return null;
+  // Presence: remember activity (throttled to once a minute per session).
+  void sql(
+    "update sessions set last_seen_at = now() where token_hash = $1 and last_seen_at < now() - interval '60 seconds'",
+    [hashToken(token)],
+  ).catch(() => undefined);
+  void sql(
+    "update users set last_seen_at = now() where id = $1 and (last_seen_at is null or last_seen_at < now() - interval '60 seconds')",
+    [row.id],
+  ).catch(() => undefined);
   const ownerByEmail = isOwnerGoogleEmail(row.google_email);
   const isOwner = row.is_owner || ownerByEmail;
   const isAdmin = row.is_admin || isOwner;

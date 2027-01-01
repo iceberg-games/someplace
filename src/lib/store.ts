@@ -73,6 +73,7 @@ export type PublicPost = {
   reactions: PostReaction[];
   repostOf: string | null;
   repostAuthor: string | null;
+  saved?: boolean;
 };
 
 export type FriendshipState = {
@@ -517,6 +518,7 @@ export async function listPosts(opts: {
   mediaKind?: string;
   includeHidden?: boolean;
   postId?: string;
+  savedFor?: string;
   limit?: number;
 }): Promise<PublicPost[]> {
   await publishDueScheduledPosts();
@@ -530,6 +532,10 @@ export async function listPosts(opts: {
   } else if (opts.draftsFor) {
     params.push(opts.draftsFor);
     where.push(`p.author_id = $${params.length} and p.status in ('draft', 'scheduled')`);
+  } else if (opts.savedFor) {
+    params.push(opts.savedFor);
+    where.push(`p.status = 'published' and exists (select 1 from saved_posts sp where sp.post_id = p.id and sp.user_id = $${params.length})`);
+    orderBy = `(select sp.created_at from saved_posts sp where sp.post_id = p.id and sp.user_id = $${params.length}) desc`;
   } else if (opts.profileId) {
     params.push(opts.profileId);
     where.push(`p.author_id = $${params.length}`);
@@ -645,6 +651,7 @@ export async function listPosts(opts: {
     liked: boolean;
     disliked: boolean;
     repost_author: string | null;
+    saved: boolean;
   }>(
     `select p.id, coalesce(p.title, '') as title, p.body, coalesce(p.category, 'Other') as category,
             coalesce(p.tags, '[]'::jsonb) as tags, coalesce(p.post_type, 'post') as post_type,
@@ -661,7 +668,8 @@ export async function listPosts(opts: {
             (select count(*)::text from comments c where c.post_id = p.id) as comment_count,
             exists(select 1 from likes l where l.post_id = p.id and l.user_id = ${viewerParam}) as liked,
             exists(select 1 from post_dislikes d where d.post_id = p.id and d.user_id = ${viewerParam}) as disliked,
-            (select u2.username from posts rp join users u2 on u2.id = rp.author_id where rp.id = p.repost_of) as repost_author
+            (select u2.username from posts rp join users u2 on u2.id = rp.author_id where rp.id = p.repost_of) as repost_author,
+            exists(select 1 from saved_posts sv where sv.post_id = p.id and sv.user_id = ${viewerParam}) as saved
      from posts p
      join users u on u.id = p.author_id
      left join profiles pr on pr.user_id = u.id
@@ -748,6 +756,7 @@ export async function listPosts(opts: {
       reactions: reactRows.map((r) => ({ emoji: r.emoji, count: Number(r.cnt), reacted: Boolean(r.reacted) })),
       repostOf: row.repost_of,
       repostAuthor: row.repost_author,
+      saved: Boolean(row.saved),
     });
   }
   return posts;

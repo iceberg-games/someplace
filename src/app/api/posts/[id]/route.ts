@@ -48,6 +48,14 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     listPosts({ viewerId: user?.id ?? null, category: post.category !== "Other" ? post.category : undefined, limit: 8 }),
   ]);
   const hidden = hiddenRows.length > 0;
+  const reactionRows = comments.length
+    ? await sql<{ comment_id: string; emoji: string; cnt: string; reacted: boolean }>(
+        `select comment_id, emoji, count(*)::text as cnt, bool_or(user_id = $2) as reacted
+         from comment_reactions where comment_id = any($1::uuid[])
+         group by comment_id, emoji order by count(*) desc, emoji asc`,
+        [comments.map((c) => c.id), user?.id ?? null],
+      ).catch(() => [])
+    : [];
   const resumeSec = Number(historyRow[0]?.progress_sec ?? 0);
 
   return json({
@@ -68,6 +76,9 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       displayName: comment.display_name,
       isSample: comment.is_sample,
       avatarId: comment.avatar_media_id,
+      reactions: reactionRows
+        .filter((r) => r.comment_id === comment.id)
+        .map((r) => ({ emoji: r.emoji, count: Number(r.cnt), reacted: Boolean(r.reacted) })),
     })),
   });
 }

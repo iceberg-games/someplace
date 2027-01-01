@@ -8,6 +8,8 @@ import { formatCount, formatDuration } from "@/lib/categories";
 import { api } from "@/lib/client";
 import { REACTION_EMOJIS } from "@/lib/theme";
 import { ModelViewer } from "./ModelViewer";
+import { DoubleTapLike } from "./DoubleTapLike";
+import { MentionText } from "./MentionText";
 
 export type PostReaction = { emoji: string; count: number; reacted: boolean };
 
@@ -38,6 +40,7 @@ export type Post = {
   disliked?: boolean;
   reactions?: PostReaction[];
   repostAuthor: string | null;
+  saved?: boolean;
   author: {
     username: string;
     displayName: string;
@@ -82,6 +85,7 @@ export function PostCard({
   const [showReactPicker, setShowReactPicker] = useState(false);
   const [report, setReport] = useState("");
   const [note, setNote] = useState("");
+  const [saved, setSaved] = useState(Boolean(post.saved));
   const [me, setMe] = useState<{ username: string; isAdmin: boolean } | null>(null);
 
   useEffect(() => {
@@ -95,6 +99,19 @@ export function PostCard({
       : REACTION_EMOJIS;
   const firstVideo = post.media.find((m) => m.kind === "video");
   const totalVotes = pollCounts.reduce((a, b) => a + b, 0);
+
+  async function doubleTapLike() {
+    if (liked) return;
+    try {
+      const data = await api("/api/posts/" + post.id + "/like", { method: "POST" });
+      setLiked(data.liked);
+      setLikes(data.likeCount);
+      setDisliked(data.disliked ?? false);
+      setDislikes(data.dislikeCount ?? dislikes);
+    } catch {
+      setNote("Sign in to like posts.");
+    }
+  }
 
   async function toggleReaction(emoji: string) {
     try {
@@ -201,6 +218,7 @@ export function PostCard({
       ) : null}
 
       {firstVideo && compactVideo ? (
+        <DoubleTapLike onLike={doubleTapLike}>
         <Link href={`/post/${post.id}`} className="thumb-box">
           {post.thumbnailId ? (
             <img src={`/api/media/${post.thumbnailId}`} alt={post.title || "Video thumbnail"} />
@@ -211,9 +229,10 @@ export function PostCard({
           {post.isShort ? <span className="thumb-short-badge">SHORT</span> : null}
           {post.durationSec ? <span className="thumb-dur">{formatDuration(post.durationSec)}</span> : null}
         </Link>
+        </DoubleTapLike>
       ) : null}
 
-      {post.body ? <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{post.body}</p> : null}
+      {post.body ? <p style={{ margin: 0, whiteSpace: "pre-wrap" }}><MentionText text={post.body} /></p> : null}
 
       {post.tags && post.tags.length > 0 ? (
         <div className="row" style={{ gap: 6 }}>
@@ -249,13 +268,13 @@ export function PostCard({
         </div>
       ) : null}
 
-      {post.gifUrl ? <img className="media" src={post.gifUrl} alt="GIF" /> : null}
+      {post.gifUrl ? <DoubleTapLike onLike={doubleTapLike}><img className="media" src={post.gifUrl} alt="GIF" /></DoubleTapLike> : null}
       {post.media
         .filter((item) => !(compactVideo && firstVideo && item.id === firstVideo.id))
         .map((item) => (
           <div key={item.id} className="stack">
-            {item.kind === "image" ? <img className="media" src={`/api/media/${item.id}`} alt="" /> : null}
-            {item.kind === "video" ? <video className="media" src={`/api/media/${item.id}`} controls playsInline /> : null}
+            {item.kind === "image" ? <DoubleTapLike onLike={doubleTapLike}><img className="media" src={`/api/media/${item.id}`} alt="" /></DoubleTapLike> : null}
+            {item.kind === "video" ? <DoubleTapLike onLike={doubleTapLike}><video className="media" src={`/api/media/${item.id}`} controls playsInline /></DoubleTapLike> : null}
             {item.kind === "audio" ? <audio src={`/api/media/${item.id}`} controls /> : null}
             {item.kind === "model" ? <ModelViewer src={`/api/media/${item.id}`} filename={item.filename} /> : null}
             {item.allowDownload ? <a className="btn sm" href={`/api/media/${item.id}?download=1`}>Download</a> : null}
@@ -332,6 +351,24 @@ export function PostCard({
             }}
           >
             🕒 Later
+          </button>
+        ) : null}
+        {me ? (
+          <button
+            className={"btn sm" + (saved ? " primary" : "")}
+            type="button"
+            onClick={async () => {
+              try {
+                const data = await api("/api/posts/" + post.id + "/save", { method: "POST" });
+                setSaved(Boolean(data.saved));
+                setNote(data.saved ? "Saved! Find it on your Saved page." : "Removed from Saved.");
+                onChange?.();
+              } catch (error) {
+                setNote(error instanceof Error ? error.message : "Sign in to save posts.");
+              }
+            }}
+          >
+            {saved ? "🔖 Saved" : "🔖 Save"}
           </button>
         ) : null}
         <button
