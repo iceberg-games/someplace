@@ -94,7 +94,7 @@ export async function POST(request: Request) {
   }
 
   const seed = Number.isFinite(body?.seed) ? Math.abs(Math.floor(Number(body?.seed))) % 1_000_000 : Math.floor(Math.random() * 1_000_000);
-  const fullPrompt = STYLES[style] + ", " + prompt + ". No blood, no gore, no graphic injuries, all characters clothed.";
+  const fullPrompt = STYLES[style] + ", " + prompt + ". Fully clothed characters wearing long-sleeved jackets, shirts and long pants. Intact, unharmed characters. Clean, family-friendly spooky scene.";
   const url =
     "https://image.pollinations.ai/prompt/" + encodeURIComponent(fullPrompt) +
     "?width=768&height=768&seed=" + seed + "&nologo=false&referrer=someplace";
@@ -129,6 +129,7 @@ export async function POST(request: Request) {
   );
   usedInHour(user.id).push(Date.now());
   if (decision.status === "blocked") {
+    console.warn("AI picture blocked by moderation:", decision.checkOne, decision.checkTwo);
     return bad("The safety check found content that isn't suitable for kids in that picture, so it wasn't shown. Try a different idea.", 422);
   }
 
