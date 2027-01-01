@@ -7,6 +7,8 @@ const nextConfig = {
     "@tensorflow/tfjs-backend-wasm",
     "nsfwjs",
     "jpeg-js",
+    "onnxruntime-node",
+    "sharp",
     "pngjs",
   ],
 };

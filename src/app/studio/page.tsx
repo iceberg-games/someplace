@@ -193,6 +193,7 @@ function StudioInner() {
 
   return (
     <Shell>
+      <div className="card"><Link className="btn primary" href="/settings">⚙️ Settings, app icons, and more customization</Link></div>
       <form
         className="stack"
         onSubmit={async (event) => {

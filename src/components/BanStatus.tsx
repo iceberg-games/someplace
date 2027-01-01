@@ -12,9 +12,9 @@ const H = 134;
 const LOOP = 7200;
 const BG = "#18142C";
 const INK = "#141024";
-const RED = "#F02D4B";
-const DARK_RED = "#A81235";
-const BRIGHT = "#FF5C70";
+const SLIME = "#4CE04A";
+const DARK_SLIME = "#1FA83B";
+const BRIGHT_SLIME = "#B6FF72";
 
 const FONT: Record<string, string[]> = {
   B: ["11110", "11011", "11011", "11110", "11011", "11011", "11110"],
@@ -56,61 +56,72 @@ function mascot(c: Ctx, x: number, y: number) {
   }
 }
 
-/** Draw a steel sword. Angle 0 points up; positive angles turn clockwise. */
-function sword(c: Ctx, x: number, y: number, angle: number) {
-  const dx = Math.sin(angle);
-  const dy = -Math.cos(angle);
-  const px = Math.cos(angle);
-  const py = Math.sin(angle);
-  const along = (distance: number, side: number, color: string, size = 1) => {
-    rect(c, x + dx * distance + px * side - Math.floor(size / 2), y + dy * distance + py * side - Math.floor(size / 2), size, size, color);
-  };
-  for (let i = 3; i <= 27; i++) {
-    const width = i > 24 ? 0 : i > 22 ? 1 : 2;
-    for (let side = -width - 1; side <= width + 1; side++) along(i, side, INK, 2);
-  }
-  along(28, 0, INK, 2);
-  for (let i = 3; i <= 27; i++) {
-    if (i >= 26) {
-      along(i, 0, "#FFFFFF");
-    } else if (i >= 23) {
-      along(i, 0, "#E7EEF9");
-      along(i, 1, "#8795B5");
-    } else {
-      along(i, -1, "#FFFFFF");
-      along(i, 0, "#D5E0F0");
-      along(i, 1, "#8795B5");
-    }
-  }
-  for (let side = -5; side <= 5; side++) {
-    along(3, side, "#FFD23F");
-    along(2, side, "#C78025");
-  }
-  for (let i = -4; i < 2; i++) {
-    along(i, 0, "#B65CFF", 2);
-  }
-  along(-5, 0, "#FFD23F", 2);
+/** Draw a big cartoon mallet. Angle 0 points up; positive angles turn clockwise. */
+function hammer(c: Ctx, x: number, y: number, angle: number) {
+  c.save();
+  c.translate(Math.round(x), Math.round(y));
+  c.rotate(angle);
+  rect(c, -3, -27, 6, 32, INK);
+  rect(c, -2, -27, 4, 30, "#E8AA52");
+  rect(c, -2, -27, 1, 30, "#FFE19A");
+  rect(c, -2, -3, 4, 6, "#7B61D9");
+  rect(c, -15, -36, 30, 16, INK);
+  rect(c, -13, -38, 26, 20, INK);
+  rect(c, -13, -35, 26, 14, "#4CC9F0");
+  rect(c, -11, -36, 22, 16, "#4CC9F0");
+  rect(c, -13, -35, 5, 14, "#FFD23F");
+  rect(c, 8, -35, 5, 14, "#FFD23F");
+  rect(c, -7, -34, 14, 2, "#B8F0FF");
+  rect(c, -11, -23, 22, 2, "#288BC4");
+  c.restore();
 }
 
 const AV_X = 67;
 const AV_Y = 34;
 const AV = 32;
 
-function drawAvatar(c: Ctx, avatar: HTMLCanvasElement, cut: number) {
-  // Fixed pixel chunks on either side of a diagonal slash.
-  for (let y = -1; y <= AV; y++) {
-    for (let x = -1; x <= AV; x++) {
-      const lower = y >= Math.round((x * 0.8) + 3);
-      const dx = lower ? Math.round(cut * -2) : Math.round(cut * 4);
-      const dy = lower ? Math.round(cut * 2) : Math.round(cut * -2);
-      const sx = AV_X + x + dx;
-      const sy = AV_Y + y + dy;
-      if (x === -1 || y === -1 || x === AV || y === AV) {
-        rect(c, sx, sy, 1, 1, "#FFF8EC");
-      } else {
-        c.drawImage(avatar, x, y, 1, 1, sx, sy, 1, 1);
-      }
-    }
+function drawAvatar(c: Ctx, avatar: HTMLCanvasElement, squish: number) {
+  const height = Math.max(6, Math.round(lerp(AV, 6, squish)));
+  const width = Math.round(lerp(AV, 44, squish));
+  const x = Math.round(AV_X + AV / 2 - width / 2);
+  const y = AV_Y + AV - height;
+  rect(c, x - 1, y - 1, width + 2, height + 2, "#FFF8EC");
+  c.drawImage(avatar, 0, 0, AV, AV, x, y, width, height);
+}
+
+function star(c: Ctx, x: number, y: number, color: string, scale = 1) {
+  const rows = ["..#..", "..#..", "#####", ".###.", ".#.#."];
+  rows.forEach((line, yy) => line.split("").forEach((bit, xx) => {
+    if (bit === "#") rect(c, x + (xx - 2) * scale, y + (yy - 2) * scale, scale, scale, color);
+  }));
+}
+
+const BONK: Record<string, string[]> = {
+  B: ["110", "101", "110", "101", "110"],
+  O: ["010", "101", "101", "101", "010"],
+  N: ["101", "111", "111", "111", "101"],
+  K: ["101", "101", "110", "101", "101"],
+};
+
+function drawBonk(c: Ctx, age: number) {
+  const puff = [[-10,0,7],[-5,-5,8],[3,-6,8],[10,-1,7],[5,4,7],[-4,4,7]] as const;
+  for (const [x,y,r] of puff) {
+    c.fillStyle = INK;
+    c.beginPath(); c.arc(65 + x, 14 + y, r + 1, 0, Math.PI * 2); c.fill();
+  }
+  for (const [x,y,r] of puff) {
+    c.fillStyle = "#FFF8EC";
+    c.beginPath(); c.arc(65 + x, 14 + y, r, 0, Math.PI * 2); c.fill();
+  }
+  "BONK".split("").forEach((letter, i) => {
+    BONK[letter].forEach((line, y) => line.split("").forEach((bit, x) => {
+      if (bit === "1") rect(c, 50 + i * 8 + x * 2, 10 + y * 2, 2, 2, "#6B35B5");
+    }));
+  });
+  const p = Math.min(1, age / 500);
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI + (i / 5) * Math.PI;
+    star(c, 83 + Math.cos(a) * (13 + p * 17), 57 + Math.sin(a) * (9 + p * 15), i % 2 ? "#FFD23F" : "#FFF8EC");
   }
 }
 
@@ -145,154 +156,101 @@ function draw(c: Ctx, avatar: HTMLCanvasElement, elapsed: number) {
   rect(c, 8, 74, 102, 1, "#29213F");
 
   const hit = t >= 1850;
-  const split = hit ? clamp((t - 1850) / 450) : 0;
-  drawAvatar(c, avatar, split);
+  const since = t - 1850;
+  let squish = 0;
+  if (hit) {
+    if (since < 180) squish = clamp(since / 180);
+    else if (since < 400) squish = 1 - .18 * ((since - 180) / 220);
+    else squish = .82 + .18 * clamp((since - 400) / 200);
+  }
+  // Reset the hammer and avatar together at the start of each loop.
+  drawAvatar(c, avatar, squish);
 
-  let mx = 9;
-  let my = 43;
-  let hx = 33;
-  let hy = 56;
-  let angle = 0.15;
-
+  let hx = 32, hy = 57, angle = -.25;
+  let mx = 12, my = 43;
   if (t < 650) {
     my += Math.floor(t / 300) % 2;
-  } else if (t < 1350) {
-    const p = clamp((t - 650) / 700);
-    mx = 9 + Math.round(p * 3);
-    my = 43 - Math.round(p * 10);
-    hx = lerp(33, 37, p);
-    hy = lerp(56, 37, p);
-    angle = lerp(0.15, -0.12, p);
-  } else if (t < 1650) {
-    const p = clamp((t - 1350) / 300);
-    mx = lerp(12, 35, p);
-    my = lerp(33, 15, p);
-    hx = lerp(37, 80, p);
-    hy = lerp(37, 10, p);
-    angle = lerp(-0.12, Math.PI, p);
+  } else if (t < 1500) {
+    const p = clamp((t - 650) / 850);
+    hx = lerp(32, 40, p);
+    hy = lerp(57, 65, p);
+    angle = lerp(-.25, .65, p);
+    mx = lerp(12, 24, p);
   } else if (t < 1850) {
-    const p = clamp((t - 1650) / 200);
-    mx = lerp(35, 39, p);
-    my = lerp(15, 23, p);
-    hx = 80;
-    hy = lerp(10, 24, p);
-    angle = Math.PI;
-  } else if (t < 2700) {
-    mx = 39;
-    my = 23;
-    hx = 80;
-    hy = 24;
-    angle = Math.PI;
-  } else if (t < 3250) {
-    const p = clamp((t - 2700) / 550);
-    mx = lerp(39, 9, p);
-    my = lerp(23, 43, p);
-    hx = lerp(80, 33, p);
-    hy = lerp(24, 56, p);
-    angle = lerp(Math.PI, 0.15, p);
+    const p = clamp((t - 1500) / 350);
+    hx = lerp(40, 55, p * p);
+    hy = lerp(65, 68, p * p);
+    angle = lerp(.65, 1.43, p * p);
+    mx = lerp(24, 32, p);
+  } else if (t < 2500) {
+    mx = 32;
+    hx = 55;
+    hy = lerp(68, 71, squish);
+    angle = lerp(1.43, 2.05, squish);
+  } else if (t < 3200) {
+    const p = clamp((t - 2500) / 700);
+    mx = lerp(32, 12, p);
+    hx = lerp(55, 32, p);
+    hy = lerp(71, 57, p);
+    angle = lerp(2.05, -.25, p);
   } else {
-    my = 43 + (Math.floor(t / 400) % 2);
+    my += Math.floor(t / 400) % 2;
   }
 
-  // Mascot is drawn before the sword so the raised blade stays visible.
   mascot(c, mx, my);
-  const shoulderX = mx + 21;
-  const shoulderY = my + 13;
+  const shoulderX = mx + 21, shoulderY = my + 14;
   const steps = Math.max(Math.abs(hx - shoulderX), Math.abs(hy - shoulderY), 1);
-  for (let i = 0; i <= steps; i++) {
-    rect(c, lerp(shoulderX, hx, i / steps) - 1, lerp(shoulderY, hy, i / steps) - 1, 3, 3, INK);
-  }
-  for (let i = 0; i <= steps; i++) {
-    rect(c, lerp(shoulderX, hx, i / steps), lerp(shoulderY, hy, i / steps), 1, 1, "#FFD23F");
-  }
-  sword(c, Math.round(hx), Math.round(hy), angle);
-  rect(c, hx - 1, hy - 1, 2, 2, "#FFD23F");
+  for (let i = 0; i <= steps; i++) rect(c, lerp(shoulderX, hx, i / steps) - 1, lerp(shoulderY, hy, i / steps) - 1, 3, 3, INK);
+  for (let i = 0; i <= steps; i++) rect(c, lerp(shoulderX, hx, i / steps), lerp(shoulderY, hy, i / steps), 1, 1, "#FFD23F");
+  hammer(c, hx, hy, angle);
+  rect(c, hx - 1, hy - 1, 3, 3, "#FFD23F");
 
   if (!hit) return;
-  const since = t - 1850;
-  const cutLength = clamp(since / 150 + 0.25) * AV;
-  for (let x = 0; x < cutLength; x++) {
-    const y = Math.round(x * 0.8) + 3;
-    rect(c, AV_X + x, AV_Y + y - 1, 1, 3, INK);
-    rect(c, AV_X + x, AV_Y + y, 1, 2, x % 4 === 0 ? BRIGHT : RED);
-  }
-
-  if (since < 700) {
-    const p = since / 700;
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const x = 82 + Math.cos(a) * (4 + p * 29);
-      const y = 49 + Math.sin(a) * (4 + p * 20) + p * p * 12;
-      rect(c, x, y, i % 3 === 0 ? 3 : 2, i % 3 === 0 ? 3 : 2, i % 2 ? DARK_RED : RED);
-    }
-    if (since < 180) {
-      for (let i = -5; i <= 5; i++) {
-        rect(c, 80 + i, 48, 1, 1, "#FFFFFF");
-        rect(c, 80, 48 + i, 1, 1, "#FFFFFF");
-      }
+  if (since < 1500) {
+    drawBonk(c, since);
+  } else {
+    for (let i = 0; i < 3; i++) {
+      const a = since / 450 + i * Math.PI * 2 / 3;
+      star(c, 83 + Math.cos(a) * 18, 51 + Math.sin(a) * 4, "#FFD23F");
     }
   }
 
-  // Chunky drips running down the cut avatar.
-  const drips = [[5, 12],[12, 19],[20, 11],[27, 16]];
-  drips.forEach(([x, length], index) => {
-    const start = AV_Y + Math.round(x * 0.8) + 4;
-    const grown = Math.round(length * clamp((since - index * 120) / 1000));
-    if (grown > 0) {
-      rect(c, AV_X + x - 2, start, 3, grown, DARK_RED);
-      rect(c, AV_X + x - 2, start, 2, grown, RED);
-      rect(c, AV_X + x - 3, start + grown - 1, 4, 2, RED);
-      rect(c, AV_X + x - 2, start + grown - 1, 1, 1, BRIGHT);
-    }
-    if (since > 500) {
-      for (let k = 0; k < 2; k++) {
-        const fall = ((since - 500 + k * 430 + index * 170) % 860) / 860;
-        const y = start + grown + fall * (94 - start - grown);
-        if (y < 96 && (since < 2400 || k === 0)) {
-          rect(c, AV_X + x - 2, y, 2, 3, RED);
-          rect(c, AV_X + x - 2, y, 1, 1, BRIGHT);
-        }
-      }
-    }
-  });
-
-  // Falling drops assemble into the only title, from left to right and top to bottom.
-  const columnState = new Map<number, number>();
+  // Green slime drops form the letters.
   for (const p of LETTERS) {
     const arrival = 750 + (p.x / W) * 650 + p.row * 42;
     if (since >= arrival) {
-      const color = p.row === 0 ? BRIGHT : p.row >= 19 ? DARK_RED : RED;
       rect(c, p.x, p.y + 1, 1, 1, INK);
       rect(c, p.x + 1, p.y, 1, 1, INK);
-      rect(c, p.x, p.y, 1, 1, color);
-      columnState.set(p.x, p.y);
-    } else if (since > arrival - 550) {
+    } else if (since > arrival - 550 && p.x % 3 === 1 && p.row % 3 === 0) {
       const progress = clamp((since - (arrival - 550)) / 550);
-      if (p.x % 3 === 1 && p.row % 3 === 0) {
-        const x = lerp(AV_X + 14 + ((p.x % 7) - 3), p.x, progress);
-        const y = lerp(68, p.y, progress * progress);
-        rect(c, x, y, 2, 3, RED);
-      }
-    }
-  }
-  // Redraw letter interiors after shadows so neighboring pixels remain bright.
-  for (const p of LETTERS) {
-    const arrival = 750 + (p.x / W) * 650 + p.row * 42;
-    if (since >= arrival) {
-      rect(c, p.x, p.y, 1, 1, p.row === 0 ? BRIGHT : p.row >= 19 ? DARK_RED : RED);
+      const x = lerp(85 + ((p.x % 7) - 3), p.x, progress);
+      const y = lerp(70, p.y, progress * progress);
+      rect(c, x, y, 2, 3, SLIME);
     }
   }
 
-  // Small sticky drips beneath the assembled letters.
   [7,10,31,43,58,73,76,88,103].forEach((x, i) => {
     const p = clamp((since - 1900 - i * 60) / 1200);
     const length = Math.round(p * (3 + ((i * 5) % 7)));
     if (length > 0) {
-      rect(c, x, 119, 2, length, DARK_RED);
-      rect(c, x, 119, 1, Math.max(1, length - 1), RED);
-      rect(c, x, 119 + length, 2, 1, RED);
+      rect(c, x, 119, 2, length, DARK_SLIME);
+      rect(c, x, 119, 1, Math.max(1, length - 1), SLIME);
+      rect(c, x, 119 + length, 2, 1, SLIME);
+    }
+    if (since > 2000) {
+      const fall = ((since - 2000 + i * 230) % 1600) / 1600;
+      if (fall > .55) {
+        rect(c, x, 124 + (fall - .55) * 19, 1, 2, SLIME);
+      }
     }
   });
+
+  for (const p of LETTERS) {
+    const arrival = 750 + (p.x / W) * 650 + p.row * 42;
+    if (since >= arrival) {
+      rect(c, p.x, p.y, 1, 1, p.row === 0 ? BRIGHT_SLIME : p.row >= 19 ? DARK_SLIME : SLIME);
+    }
+  }
 }
 
 function BanDialog({ ban, onSignedOut }: { ban: Ban; onSignedOut: () => void }) {

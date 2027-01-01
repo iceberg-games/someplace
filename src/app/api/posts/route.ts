@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/personalization";
 import { currentUser } from "@/lib/auth";
 import { extractHashtags, parseTags, sanitizeCategory } from "@/lib/categories";
 import { sql } from "@/lib/db";
@@ -11,6 +12,7 @@ import { notifyMentions } from "@/lib/mentions";
 import { notifySubscribersOfUpload, recordUploadStreak } from "@/lib/streaks";
 import { isEmptyPickerFile } from "@/lib/uploads";
 import { extractVideoMeta } from "@/lib/video-meta";
+import { gameIndicator } from "@/lib/kid-safety";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -153,12 +155,20 @@ export async function POST(request: Request) {
       ],
     );
     postId = id;
+    const remixOf=String(form.get("remixOf")??"");
+    if(remixOf){
+      const original=isUuid(remixOf)?await sql<{id:string;author_id:string;game_violence:boolean}>(
+        "select p.id,p.author_id,exists(select 1 from game_violence_posts gv where gv.post_id=p.id) as game_violence from posts p join users u on u.id=p.author_id where p.id=$1 and p.status='published' and u.is_banned=false",[remixOf]):[];
+      if(!original[0])throw new UploadError("The original video is not available for remixing.");
+      await sql("insert into video_remixes(post_id,original_id) values($1,$2)",[id,remixOf]);
+    }
 
     let status: "published" | "blocked" | "draft" | "scheduled" = isDraft ? "draft" : scheduledFor ? "scheduled" : "published";
     let message: string | null = null;
     const deadline = Date.now() + 60000;
 
     async function record(decision: ModerationDecision, kind: string, mediaId: string | null) {
+      if (decision.gameViolence) gameViolence = true;
       if (decision.status === "blocked") {
         status = "blocked";
         message = decision.message;
@@ -176,9 +186,19 @@ export async function POST(request: Request) {
       }
     }
 
+    const selfTaggedGameViolence = form.get("gameViolence") === "true";
+    const gameOptions = {
+      postUpload: true,
+      selfTaggedGameViolence,
+      gameContent: category === "Gaming" || gameIndicator([title, body, ...tags].join(" ")),
+    };
+    const inheritedGame=isUuid(form.get("remixOf"))
+      ? await sql("select 1 from game_violence_posts where post_id=$1",[form.get("remixOf")]) : [];
+    let gameViolence = selfTaggedGameViolence || inheritedGame.length>0;
     const common = { body: [title, body, ...pollOptions].filter(Boolean).join(" "), declaredOriginal, declaredRights };
     const textDecision = await safeModerateUpload({
-      ...common, filename: "", mime: "text/plain", kind: "text", bytes: Buffer.alloc(0),
+      ...common,
+      ...gameOptions, filename: "", mime: "text/plain", kind: "text", bytes: Buffer.alloc(0),
     });
     await record(textDecision, "text", null);
 
@@ -192,6 +212,7 @@ export async function POST(request: Request) {
       await sql("insert into post_media (post_id, media_id, position) values ($1,$2,$3)", [id, mediaId, position++]);
       const decision = await safeModerateUpload({
         ...common,
+        ...gameOptions,
         filename: upload.filename,
         mime: upload.mime,
         kind: upload.kind,
@@ -200,6 +221,16 @@ export async function POST(request: Request) {
       await record(decision, upload.kind, mediaId);
     }
 
+    if (gameViolence) {
+      await sql("insert into game_violence_posts(post_id) values ($1) on conflict do nothing", [id]);
+      await sql(
+        "insert into game_violence_media(media_id) "
+        + "select media_id from post_media where post_id=$1 "
+        + "union select thumbnail_media_id from posts where id=$1 and thumbnail_media_id is not null "
+        + "on conflict do nothing",
+        [id],
+      );
+    }
     await sql("update posts set status = $2, block_message = $3 where id = $1", [id, status, message]);
 
     if (status === "published") {

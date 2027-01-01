@@ -124,12 +124,12 @@ export async function POST(request: Request) {
 
   // Same image moderation as uploads. Errors and timeouts fail open (published) per site policy.
   const decision = await safeModerateUpload(
-    { body: "", filename: "ai-picture.jpg", mime: "image/jpeg", kind: "image", bytes, declaredOriginal: true, declaredRights: true },
+    { aiGenerated: true, body: "", filename: "ai-picture.jpg", mime: "image/jpeg", kind: "image", bytes, declaredOriginal: true, declaredRights: true },
     20000,
   );
   usedInHour(user.id).push(Date.now());
   if (decision.status === "blocked") {
-    return bad("The safety check found sexual or nude content in that picture, so it wasn't shown. Try a different idea.", 422);
+    return bad("The safety check found content that isn't suitable for kids in that picture, so it wasn't shown. Try a different idea.", 422);
   }
 
   const remaining = PER_USER_PER_HOUR - usedInHour(user.id).length;

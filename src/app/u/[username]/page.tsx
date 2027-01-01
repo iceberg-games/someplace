@@ -1,5 +1,7 @@
 "use client";
 
+import { ProfileSong } from "@/components/ProfileSong";
+import { ProfilePersonalization } from "@/components/ProfilePersonalization";
 import { ResetProfileButton } from "@/components/ResetProfileButton";
 import { ProfileModerationControls } from "@/components/ProfileModerationControls";
 
@@ -165,6 +167,8 @@ export default function ProfilePage() {
         data-card-style={custom.cardStyle}
         style={surfaceStyle}
       >
+        <ProfilePersonalization username={profile.username} />
+        {allTracks.length > 0 ? <ProfileSong songId={profile.songId || allTracks[0].id} username={profile.username} /> : null}
         {profile.bannerId ? (
           profile.bannerKind === "video" ? (
             <video className="banner" src={`/api/media/${profile.bannerId}`} autoPlay loop muted playsInline />
@@ -182,6 +186,7 @@ export default function ProfilePage() {
                   {profile.displayName}
                 </h2>
                 <div className="muted">@{profile.username}</div>
+                {profile.isOwner ? <Link href="/settings" className="btn sm" style={{marginTop:6,display:"inline-flex"}}>⚙️ Settings & app icons</Link> : null}
                 <div className="row" style={{ marginTop: 4, gap: 6 }}>
                   {profile.isOwner && !profile.badges.includes("owner") ? <span className="badge founding">👑 Owner</span> : null}
                   {profile.isFoundingMember ? <span className="badge founding">Founding #{profile.memberNumber}</span> : null}

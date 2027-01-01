@@ -161,7 +161,7 @@ export default function AiPicturePage() {
           <Link className="btn sm" href="/create">All create tools</Link>
         </div>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-          Describe a picture and the AI draws it. Gore, horror and spooky stuff are fine; sexual or nude ideas are blocked.
+          Describe a picture and the AI draws it. Kid-friendly pictures only. Fun cartoon action is welcome; sexual, gory, and scary horror ideas are blocked.
         </p>
         {signedIn === false ? (
           <p className="notice">
@@ -177,7 +177,7 @@ export default function AiPicturePage() {
               maxLength={300}
               rows={3}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="e.g. a spooky haunted house with glowing windows"
+              placeholder="e.g. a pixel knight fighting a slime"
             />
           </label>
           <div>

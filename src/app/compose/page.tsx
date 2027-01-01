@@ -1,4 +1,5 @@
 "use client";
+import { RemixComposer } from "@/components/RemixComposer";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -67,6 +68,12 @@ export default function ComposePage() {
   const [attached, setAttached] = useState<{ url: string; name: string; type: string }[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const creationFilesRef = useRef<File[]>([]);
+  const [remixId,setRemixId]=useState("");
+  const [scheduledLink,setScheduledLink]=useState("");
+  useEffect(()=>{
+    const id=new URLSearchParams(window.location.search).get("remix");
+    if(id&&/^[0-9a-f-]{36}$/i.test(id))setRemixId(id);
+  },[]);
 
   useEffect(() => {
     loadDrafts();
@@ -177,6 +184,7 @@ export default function ComposePage() {
         return;
       }
       if (post?.status === "draft" || post?.status === "scheduled") {
+        if(post.status==="scheduled")setScheduledLink("/post/"+post.id);
         setStatus(post.status === "draft" ? "Saved to drafts!" : "Scheduled! It will publish automatically.");
         form.reset();
         setGif(null);
@@ -190,6 +198,7 @@ export default function ComposePage() {
       }
       setStatus(post?.blockMessage || "Upload saved.");
     };
+    if(remixId)data.set("remixOf",remixId);
     xhr.send(data);
   }
 
@@ -285,6 +294,15 @@ export default function ComposePage() {
             </div>
           ) : (
             <>
+              {remixId?<RemixComposer id={remixId} onAttach={file=>{
+                creationFilesRef.current=[file];
+                try{const dt=new DataTransfer();dt.items.add(file);if(fileInputRef.current)fileInputRef.current.files=dt.files;}catch{}
+                setAttached([{url:URL.createObjectURL(file),name:file.name,type:file.type}]);
+                const form=formRef.current;
+                const body=form?.elements.namedItem("body") as HTMLTextAreaElement|null;
+                if(body&&!body.value)body.value="Remixed from "+window.location.origin+"/post/"+remixId;
+              }}/>:null}
+              {scheduledLink?<p className="notice"><Link href={scheduledLink}><u>Open and share your scheduled premiere</u></Link></p>:null}
               <label>
                 Video, photo, GIF, audio, or 3D model
                 <input
@@ -303,6 +321,7 @@ export default function ComposePage() {
                 Videos under 60 seconds automatically appear in Shorts! Max per file: images/GIFs 8 MB, videos 32 MB, audio 12 MB, 3D models 16 MB.
               </p>
               <label className="row"><input type="checkbox" name="allowDownload" value="true" /> Allow downloads</label>
+              <label className="row"><input type="checkbox" name="gameViolence" value="true" /> Game violence — this video game post includes violence, blood, or gore</label>
               <label className="row"><input type="checkbox" name="declaredOriginal" value="true" /> This is my original character</label>
               <label className="row"><input type="checkbox" name="declaredRights" value="true" /> I own the rights to this</label>
               <div className="row" style={{ gap: 6 }}>

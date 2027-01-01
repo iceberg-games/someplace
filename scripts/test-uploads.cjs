@@ -33,8 +33,8 @@ function loader(overrides = {}) {
       return require(name);
     };
     const context = { module: mod, exports: mod.exports, require: localRequire, Buffer, File, Blob, FormData,
-      Request, Response, URL, process: { env: {} }, console, setTimeout, clearTimeout,
-      AbortSignal, crypto: globalThis.crypto, Uint8Array };
+      Request, Response, URL, process: { env: {}, cwd: () => root }, console, setTimeout, clearTimeout,
+      AbortSignal, crypto: globalThis.crypto, Uint8Array, Float32Array };
     vm.runInNewContext(source, context, { filename });
     return mod.exports;
   }
@@ -70,14 +70,43 @@ function input(extra = {}) {
   return { body: '', filename: 'test.png', mime: 'image/png', kind: 'image', bytes: png(), declaredOriginal: false, declaredRights: false, ...extra };
 }
 
-test('game violence and memes are allowed; prohibited content is blocked', () => {
+test('kid-friendly cartoon action and memes are allowed; prohibited content is blocked', () => {
   const m = moderation();
-  for (const text of ['Gorilla Tag: dismember players', 'beheading in my game', 'gore video from a game', 'grapes and eggplant', 'funny meme']) {
+  for (const text of ['A pixel knight fighting a slime', 'Cartoon characters bouncing on a trampoline', 'Gorilla Tag gameplay', 'grapes and eggplant', 'funny meme', 'Blood donation day', 'Shooting a photo of my friends']) {
     assert.equal(m.textViolation(text), null, text);
   }
-  for (const text of ['porn', 'csam', 'child porn', 'real beheading', 'sex video']) {
+  for (const text of ['porn', 'csam', 'child porn', 'real beheading', 'sex video', 'real life gore']) {
     assert.ok(m.textViolation(text), text);
   }
+});
+
+test('AI picture prompts block gore, horror and violence but allow cartoon action', () => {
+  const { checkImagePrompt } = loader()('src/lib/ai-prompt-policy');
+  for (const prompt of ['a pixel knight fighting a slime', 'a cute dragon flying over a castle', 'cartoon robot battling a giant robot', 'a friendly ghost at a birthday party', 'a knight holding a sword beside a castle']) {
+    assert.equal(checkImagePrompt(prompt).blocked, false, prompt);
+  }
+  for (const prompt of ['zombie with bloody axe, pixel art', 'gore', 'horror movie monster', 'a man punching a woman', 'soldier shooting at people', 'knife stabbing a person', 'a naked adult', 'b l o o d everywhere', 'g0re art']) {
+    assert.equal(checkImagePrompt(prompt).blocked, true, prompt);
+  }
+});
+
+test('uploaded gore images are blocked and graphic filenames are checked', async () => {
+  const blocked = loader({
+    '@tensorflow/tfjs': { setBackend: async () => true, ready: async () => {}, tensor3d: () => { const t = { slice: () => t, dispose() {} }; return t; } },
+    '@tensorflow/tfjs-backend-wasm': {},
+    nsfwjs: { load: async () => ({ classify: async () => [{ className: 'Neutral', probability: 1 }] }) },
+    'src/lib/visual-safety': {
+      scanVisualSafety: async () => ({ sexual: 0, gore: 0.8, suggestive: 0, photo: 0.95 }),
+      isGraphicImage: loader()('src/lib/visual-safety').isGraphicImage,
+    },
+  })('src/lib/moderation');
+  assert.equal((await blocked.moderateUpload(input())).status, 'blocked');
+  assert.equal((await moderation().moderateUpload(input({ filename: 'bloody-gore.png' }))).status, 'blocked');
+  const { isGraphicImage, scanVisualSafety } = loader()('src/lib/visual-safety');
+  assert.equal(isGraphicImage({ sexual: 0, gore: 0.1, suggestive: 0, photo: 0.05 }), false);
+  assert.equal(isGraphicImage({ sexual: 0, gore: 0.95, suggestive: 0, photo: 0.05 }), true);
+  const actual = await scanVisualSafety(png());
+  assert.equal(isGraphicImage(actual), false);
 });
 
 test('GIF, PNG and uncertain images publish', async () => {
@@ -210,4 +239,72 @@ test('theme encode/decode round-trip and category/tag/streak helpers', () => {
 
   const badges = streaks.computeEarnedBadges({ visitStreak: 4, uploadStreak: 2, postCount: 5, subscriberCount: 10, totalViews: 100 });
   assert.ok(badges.length >= 5);
+});
+
+test('labeled game violence publishes while real-life gore and graphic profile media are blocked', async () => {
+  const m = moderation();
+  for (const body of ['Gorilla Tag: dismember players', 'beheading in my game', 'gore video from a game']) {
+    const d = await m.moderateUpload(input({body, postUpload:true, gameContent:true}));
+    assert.equal(d.status, 'published', body);
+    assert.equal(d.gameViolence, true, body);
+  }
+  const tagged = await m.moderateUpload(input({postUpload:true, selfTaggedGameViolence:true}));
+  assert.equal(tagged.status,'published');
+  assert.equal(tagged.gameViolence,true);
+  const real = await m.moderateUpload(input({body:'real life gore',postUpload:true,selfTaggedGameViolence:true}));
+  assert.equal(real.status,'blocked');
+});
+
+function visualModeration(visual, scores = [{className:'Neutral',probability:1}]) {
+  return loader({
+    '@tensorflow/tfjs': {setBackend:async()=>true,ready:async()=>{},tensor3d:()=>{const t={slice:()=>t,dispose(){}};return t;}},
+    '@tensorflow/tfjs-backend-wasm':{},
+    nsfwjs:{load:async()=>({classify:async()=>scores})},
+    'src/lib/visual-safety':{
+      scanVisualSafety:async()=>({sexual:0,gore:0,suggestive:0,photo:.95,...visual}),
+      isGraphicImage:loader()('src/lib/visual-safety').isGraphicImage,
+    },
+  })('src/lib/moderation');
+}
+
+test('image moderation labels game images and blocks realistic gore', async () => {
+  const game = await visualModeration({gore:.92,photo:.05}).moderateUpload(input({postUpload:true,gameContent:true}));
+  assert.equal(game.status,'published');
+  assert.equal(game.gameViolence,true);
+  assert.equal((await visualModeration({gore:.92,photo:.95}).moderateUpload(input({postUpload:true}))).status,'blocked');
+});
+
+test('creator posts allow normal humor, romance, swimwear and suggestive clothing', async () => {
+  const m=visualModeration({suggestive:.95,sexual:.1},[{className:'Sexy',probability:.9},{className:'Porn',probability:.1}]);
+  for(const body of ['This shit is hilarious, damn!','A couple kissing on their wedding day','Summer swimwear and bikini try-on','A cheeky joke while fully clothed','Kids playing in swimsuits at the beach','Lovers kissing under the stars']){
+    const d=await m.moderateUpload(input({body,postUpload:true}));
+    assert.equal(d.status,'published',body);
+  }
+  const falsePositive=await visualModeration({suggestive:.8,sexual:.1},[{className:'Porn',probability:.96}]).moderateUpload(input({postUpload:true}));
+  assert.equal(falsePositive.status,'published');
+});
+
+test('explicit uploads and sexual content involving minors remain blocked', async () => {
+  for(const m of [
+    visualModeration({sexual:.92}),
+    visualModeration({sexual:.6},[{className:'Porn',probability:.8}]),
+  ]) assert.equal((await m.moderateUpload(input({postUpload:true}))).status,'blocked');
+  const m=moderation();
+  for(const body of ['nude photos','porn','sexy children','csam']){
+    assert.equal((await m.moderateUpload(input({body,postUpload:true,kind:'text',mime:'text/plain'}))).status,'blocked',body);
+  }
+  const {checkImagePrompt}=loader()('src/lib/ai-prompt-policy');
+  assert.equal(checkImagePrompt('sexy adult in lingerie').blocked,true);
+  assert.equal((await visualModeration({sexual:.8,photo:.1}).moderateUpload(input({aiGenerated:true}))).status,'blocked');
+});
+
+test('personalization defaults keep game violence blurred and allow song autoplay', () => {
+  const p=loader()('src/lib/personalization');
+  const d=p.sanitizePersonalization({});
+  assert.equal(d.showGameViolence,false);
+  assert.equal(d.hideGameViolence,false);
+  assert.equal(d.autoplayProfileSongs,true);
+  assert.equal(p.sanitizePersonalization({autoplayProfileSongs:false}).autoplayProfileSongs,false);
+  assert.equal(p.APP_ICONS.length,12);
+  assert.equal('showGameViolence' in p.publicPersonalization(d),false);
 });

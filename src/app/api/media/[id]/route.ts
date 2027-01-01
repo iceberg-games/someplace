@@ -1,3 +1,4 @@
+import { reducedVideo } from "@/lib/video-quality";
 import sharp from "sharp";
 import { animatedProfilePerk, isAnimatedImage } from "@/lib/perks";
 import { currentUser } from "@/lib/auth";
@@ -51,6 +52,17 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       }
     }
   }
+  const quality = url.searchParams.get("quality");
+  if (!wantsDownload && media.mime.startsWith("video/") && (quality === "low" || quality === "very-low")) {
+    try {
+      const reduced = await reducedVideo(id, bytes, media.mime, quality);
+      bytes = reduced.bytes;
+      servedMime = reduced.mime;
+    } catch {
+      // Serve the original if conversion is unavailable or takes too long.
+    }
+  }
+
   const range = request.headers.get("range");
   const contentType = safeContentType(servedMime);
   const inline = contentType.startsWith("image/") || contentType.startsWith("video/") || contentType.startsWith("audio/");

@@ -8,10 +8,12 @@ import { useEffect, useRef, useState } from "react";
 import { GifPicker, type GifChoice } from "@/components/GifPicker";
 import { ModelViewer } from "@/components/ModelViewer";
 import { DoubleTapLike } from "@/components/DoubleTapLike";
+import { GameViolenceGate, useGameViolencePrefs } from "@/components/GameViolence";
 import { MentionText } from "@/components/MentionText";
 import { type Post } from "@/components/PostCard";
 import { Shell } from "@/components/Shell";
 import { VideoPlayer } from "@/components/VideoPlayer";
+import { Premiere } from "@/components/Premiere";
 import { formatCount, formatDuration } from "@/lib/categories";
 import { api } from "@/lib/client";
 
@@ -128,9 +130,12 @@ export default function PostPage() {
       <div className="stack">
         {error ? <p className="danger">{error}</p> : null}
         {!post && !error ? <p className="muted">Loading...</p> : null}
+        {!post && error && id ? <Premiere postId={id} onReady={()=>{setError("");void load();}}/> : null}
 
         {post ? (
           <>
+            {firstVideo && post.status === "scheduled" ? <Premiere postId={post.id} owner onReady={()=>void load()}/> : null}
+            {firstVideo ? <GameViolenceGate active={post.gameViolence} postId={post.id}>
             {firstVideo ? (
               <DoubleTapLike onLike={doubleTapLike}>
               <VideoPlayer
@@ -138,13 +143,19 @@ export default function PostPage() {
                 poster={post.thumbnailId ? `/api/media/${post.thumbnailId}` : null}
                 postId={post.id}
                 resumeSec={resumeSec}
+                extras
+                description={post.body ?? ""}
+                comments={comments}
+                title={post.title ?? ""}
                 theater={theater}
                 onToggleTheater={() => setTheater((t) => !t)}
               />
               </DoubleTapLike>
             ) : null}
 
-            <div className="card stack">
+            </GameViolenceGate> : null}
+
+            <div className="card stack" data-personal-post={post.id}>
               {post.title ? <h2 style={{ margin: 0 }}>{post.title}</h2> : null}
               <div className="muted" style={{ fontSize: 13 }}>
                 {formatCount(post.viewCount ?? 0)} views · {new Date(post.createdAt).toLocaleString()}
@@ -324,6 +335,9 @@ export default function PostPage() {
 
               {note ? <p className="muted" style={{ margin: 0 }}>{note}</p> : null}
 
+              {!firstVideo && post.gameViolence && !post.gifUrl && post.media.length === 0 ? <span className="badge game-violence-label">🎮 Game violence</span> : null}
+              <GameViolenceGate active={post.gameViolence && Boolean(post.gifUrl || post.media.some((m) => !firstVideo || m.id !== firstVideo.id))} postId={post.id}>
+              <div className="stack">
               {post.gifUrl ? <DoubleTapLike onLike={doubleTapLike}><img className="media" src={post.gifUrl} alt="GIF" /></DoubleTapLike> : null}
               {post.media
                 .filter((m) => !firstVideo || m.id !== firstVideo.id)
@@ -336,6 +350,9 @@ export default function PostPage() {
                     {item.allowDownload ? <a className="btn sm" href={`/api/media/${item.id}?download=1`}>Download</a> : null}
                   </div>
                 ))}
+
+              </div>
+              </GameViolenceGate>
 
               {post.body ? (
                 <div className="stack" style={{ background: "var(--bg)", padding: 12, borderRadius: 12 }}>

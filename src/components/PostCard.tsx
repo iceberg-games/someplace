@@ -9,6 +9,9 @@ import { api } from "@/lib/client";
 import { REACTION_EMOJIS } from "@/lib/theme";
 import { ModelViewer } from "./ModelViewer";
 import { DoubleTapLike } from "./DoubleTapLike";
+import { Premiere } from "./Premiere";
+import { PostBackground } from "./PostBackground";
+import { GameViolenceGate } from "./GameViolence";
 import { MentionText } from "./MentionText";
 
 export type PostReaction = { emoji: string; count: number; reacted: boolean };
@@ -41,6 +44,7 @@ export type Post = {
   reactions?: PostReaction[];
   repostAuthor: string | null;
   saved?: boolean;
+  gameViolence?: boolean;
   author: {
     username: string;
     displayName: string;
@@ -142,7 +146,7 @@ export function PostCard({
   }
 
   return (
-    <article className="card stack">
+    <article className="card stack" data-personal-post={post.id}>
       <div className="row" style={{ justifyContent: "space-between" }}>
         <Link className="row" href={`/u/${post.author.username}`}>
           <Avatar username={post.author.username} src={post.author.avatarId ? "/api/media/" + post.author.avatarId : null} />
@@ -193,7 +197,7 @@ export function PostCard({
       ) : null}
       {post.status === "scheduled" ? (
         <div className="row notice" style={{ justifyContent: "space-between" }}>
-          <span>Scheduled for {post.scheduledFor ? new Date(post.scheduledFor).toLocaleString() : "later"}</span>
+          <span>Scheduled for {post.scheduledFor ? new Date(post.scheduledFor).toLocaleString() : "later"} {firstVideo?<Premiere postId={post.id} compact/>:null}</span>
           <button
             className="btn sm primary"
             type="button"
@@ -211,6 +215,8 @@ export function PostCard({
         <p className="danger">{post.blockMessage || "Waiting for review."}</p>
       ) : null}
 
+      <GameViolenceGate active={post.gameViolence} postId={post.id}>
+      <div className="stack">
       {post.title ? (
         <Link href={`/post/${post.id}`}>
           <h3 style={{ margin: 0 }}>{post.title}</h3>
@@ -280,6 +286,9 @@ export function PostCard({
             {item.allowDownload ? <a className="btn sm" href={`/api/media/${item.id}?download=1`}>Download</a> : null}
           </div>
         ))}
+      </div>
+      </GameViolenceGate>
+
 
       <div className="react-bar">
         {reactions.map((r) => (
@@ -449,6 +458,7 @@ export function PostCard({
         <input value={report} onChange={(event) => setReport(event.target.value)} placeholder="Report this post" />
         <button className="btn sm" type="submit">Report</button>
       </form>
+      {me?.username === post.author.username ? <PostBackground postId={post.id} /> : null}
     </article>
   );
 }

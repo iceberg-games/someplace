@@ -1,3 +1,4 @@
+import { ICON_COOKIE, isAppIcon } from "./personalization";
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { cookies } from "next/headers";
@@ -60,6 +61,18 @@ export async function createSession(userId: string, request?: Request): Promise<
     path: "/",
     expires,
   });
+  let icon = "classic";
+  try {
+    const settings = await sql<{ settings: { icon?: string } }>("select settings from user_personalization where user_id=$1", [userId]);
+    const chosen = settings[0]?.settings?.icon;
+    if (isAppIcon(chosen)) icon = chosen;
+  } catch {
+    // Signing in still works if the personalization settings cannot be read.
+  }
+  jar.set(ICON_COOKIE, icon, {
+    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production",
+    path: "/", maxAge: 365 * 86400,
+  });
   return token;
 }
 
@@ -67,6 +80,7 @@ export async function clearSession(): Promise<void> {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
   if (token) await sql("delete from sessions where token_hash = $1", [hashToken(token)]);
+  jar.set(ICON_COOKIE, "", { httpOnly: true, sameSite: "lax", path: "/", expires: new Date(0) });
   jar.set(COOKIE, "", { httpOnly: true, sameSite: "lax", path: "/", expires: new Date(0) });
 }
 

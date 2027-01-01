@@ -11,6 +11,7 @@ export async function GET(request: Request) {
        and ($1::uuid is null or (
          not exists (select 1 from hidden_posts h where h.user_id = $1::uuid and h.post_id = p.id)
          and not exists (select 1 from blocks b where b.blocker_id = $1::uuid and b.blocked_id = p.author_id)))
+       and not exists (select 1 from game_violence_posts gv join user_personalization up on up.user_id = $1::uuid where (gv.post_id=p.id or gv.post_id=p.repost_of) and up.settings->>'hideGameViolence'='true')
      order by (coalesce(p.view_count, 0) + (select count(*) from likes l where l.post_id = p.id) * 4
                + (select count(*) from comments c where c.post_id = p.id) * 3) desc, p.created_at desc
      limit 25`,

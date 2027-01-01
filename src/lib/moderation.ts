@@ -5,6 +5,8 @@ import { join } from "node:path";
 import jpeg from "jpeg-js";
 import { rateLimit } from "./http";
 import { BLOCK_VIOLATION } from "./limits";
+import { graphicViolation, realLifeGore, violenceAgainstPeople } from "./kid-safety";
+import { isGraphicImage, scanVisualSafety } from "./visual-safety";
 
 export type ScanScores = {
   porn: number;
@@ -21,9 +23,10 @@ export type ModerationDecision = {
   checkOne: string;
   checkTwo: string;
   queue: boolean;
+  gameViolence?: boolean;
 };
 
-// Whole words and phrases only. Game violence, memes and fictional gore are allowed.
+// Game violence is labeled separately for posts; real-life graphic gore is blocked.
 const BLOCKED_TEXT = [
   "porn",
   "porno",
@@ -41,6 +44,14 @@ const BLOCKED_TEXT = [
   "sex video",
   "explicit sex",
   "explicit sexual",
+  "having sex",
+  "have sex",
+  "hardcore sex",
+  "sex tape",
+  "sex scene",
+  "explicit nudity",
+  "uncensored nudity",
+  "pornographic",
   "nude photos",
   "nude pictures",
   "rape video",
@@ -88,7 +99,20 @@ function collapse(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+const MINOR_TEXT = /\b(?:child|children|kid|kids|minor|minors|underage|toddler|toddlers|infant|infants|baby|babies|preteen|preteens|pre teen|teen|teens|teenager|teenagers|little girl|little boy|young girl|young boy|schoolgirl|schoolboy|school girl|school boy|juvenile)\b|\b(?:[1-9]|1[0-7]) (?:years? old|year old|yr old|yo)\b/;
+const SEXUAL_TEXT = /\b(?:sex|sexual|sexualized|sexualised|sexy|nude|nudes|nudity|naked|nsfw|porn\w*|hentai|erotic\w*|lewd|topless|nipples?|boobs|genitals?|intercourse|masturbat\w*|fetish|lingerie|seductive|horny|rape|raping|molest\w*|fondling|groping|undress\w*)\b/;
+
 export function textViolation(text: string): string | null {
+  const normalized = normalize(text.normalize("NFKC").replace(/[\u200b-\u200f\u2060\ufeff]/g, ""));
+  if (/\b(?:loli|lolicon|shota|shotacon|csam)\b/.test(normalized) ||
+      (MINOR_TEXT.test(normalized) && SEXUAL_TEXT.test(normalized))) {
+    return "sexual content involving minors";
+  }
+  if (/\b(?:nude|nudes|nudity|naked|hentai|nsfw|blowjob|handjob|intercourse|masturbation|masturbating|orgy)\b/.test(normalized)) {
+    return "explicit sexual content";
+  }
+  const graphic = realLifeGore(text);
+  if (graphic) return graphic;
   const n = " " + normalize(text) + " ";
   for (const phrase of BLOCKED_TEXT) {
     if (n.includes(" " + phrase + " ")) return phrase;
@@ -225,7 +249,7 @@ async function extractFrames(bytes: Buffer, kind: string): Promise<Buffer[]> {
   }
 }
 
-type Scan = { clear: string | null; uncertain: string | null; failed: boolean };
+type Scan = { clear: string | null; uncertain: string | null; failed: boolean; gameViolence?: boolean; allowGameViolence?: boolean };
 
 async function openaiModerate(bytes: Buffer, scan: Scan): Promise<void> {
   const key = process.env.OPENAI_API_KEY?.trim();
@@ -253,12 +277,19 @@ async function openaiModerate(bytes: Buffer, scan: Scan): Promise<void> {
     const cats = result.categories ?? {};
     for (const category of ["sexual", "sexual/minors"]) {
       if (cats[category]) {
+        if (category === "sexual/minors") {
+          scan.clear = "second check: sexual/minors";
+          continue;
+        }
         const score = result.category_scores?.[category];
         if (score === undefined || score >= 0.85) scan.clear = "second check: " + category;
         else scan.uncertain = "second check: " + category;
       }
     }
-    if (cats["violence/graphic"]) scan.uncertain = "Possible graphic violence; may be a game or meme.";
+    if (cats["violence/graphic"]) {
+      if (scan.allowGameViolence) scan.gameViolence = true;
+      else scan.clear = "second check: violence/graphic";
+    }
   } catch {
     scan.failed = true;
   }
@@ -272,6 +303,10 @@ export type ModerationInput = {
   bytes: Buffer;
   declaredOriginal: boolean;
   declaredRights: boolean;
+  postUpload?: boolean;
+  aiGenerated?: boolean;
+  gameContent?: boolean;
+  selfTaggedGameViolence?: boolean;
 };
 
 function allowed(reason = "Checks passed.", queue = false, checkOne = "", checkTwo = ""): ModerationDecision {
@@ -294,6 +329,14 @@ async function scanUpload(input: ModerationInput, textHit: string | null): Promi
   const copyOne = copyrightCheckOne(text);
   const copyTwo = copyrightCheckTwo(input.body, input.filename);
   const scan: Scan = { clear: null, uncertain: null, failed: false };
+  const detectedText = graphicViolation(text) ?? violenceAgainstPeople(text);
+  scan.allowGameViolence = Boolean(input.postUpload && (input.gameContent || input.selfTaggedGameViolence));
+  if (input.postUpload) {
+    scan.gameViolence = Boolean(input.selfTaggedGameViolence || detectedText);
+  } else if (detectedText) {
+    // Profile pictures and other media without a warning card stay safe for everyone.
+    return { status: "blocked", message: BLOCK_VIOLATION, reason: "Graphic content is only allowed in labeled game posts.", checkOne: detectedText, checkTwo: "text-rules", queue: false };
+  }
 
   try {
     const visual = input.kind === "image" || input.kind === "video" || input.mime.startsWith("image/");
@@ -313,10 +356,47 @@ async function scanUpload(input: ModerationInput, textHit: string | null): Promi
         } else {
           // Ignore the broad "sexy" category: it often flags ordinary photos and drawings.
           const explicit = Math.max(scores.porn, scores.hentai);
-          if (explicit >= 0.9) scan.clear = "nsfw " + explicit.toFixed(2);
+          if (explicit >= (input.postUpload ? 0.95 : 0.9)) {
+            if (!input.postUpload) scan.clear = "nsfw " + explicit.toFixed(2);
+          }
           else if (explicit >= 0.72) scan.uncertain = "uncertain nsfw " + explicit.toFixed(2);
         }
-        await openaiModerate(frame, scan);
+        try {
+          const visualSafety = await scanVisualSafety(frame);
+          const markedGame = Boolean(input.postUpload && (input.selfTaggedGameViolence || input.gameContent));
+          if (visualSafety.gore >= 0.45 && (markedGame || isGraphicImage(visualSafety))) {
+            if (!input.postUpload) {
+              scan.clear = "graphic violence " + visualSafety.gore.toFixed(2);
+            } else if (visualSafety.photo >= 0.5 && !markedGame) {
+              // Photorealistic gore without any indication that it is a video game is blocked.
+              scan.clear = "real-life graphic violence " + visualSafety.gore.toFixed(2);
+            } else {
+              scan.gameViolence = true;
+              if (visualSafety.photo >= 0.8) scan.uncertain = "Realistic graphic image labeled as game violence; review for real-life content.";
+            }
+          }
+          if (input.postUpload) {
+            // Use the explicit-content classifier; swimsuit, romance and suggestive
+            // clothed images are allowed. Combine classifiers for borderline results.
+            const legacy = scores ? Math.max(scores.porn, scores.hentai) : 0;
+            const e = visualSafety.sexual;
+            const photo = visualSafety.photo >= 0.5;
+            const explicitContent = e >= (photo ? 0.8 : 0.94)
+              || (e >= (photo ? 0.43 : 0.65) && legacy >= 0.55)
+              || (legacy >= 0.97 && e >= 0.25);
+            if (explicitContent) scan.clear = "sexual content " + e.toFixed(2);
+          } else {
+            const cut = input.aiGenerated ? (visualSafety.photo >= 0.5 ? 0.5 : 0.75) : (visualSafety.photo >= 0.5 ? 0.5 : 0.935);
+            if (visualSafety.sexual >= cut) scan.clear = "sexual content " + visualSafety.sexual.toFixed(2);
+          }
+        } catch (error) {
+          if (input.postUpload && scores && Math.max(scores.porn, scores.hentai) >= 0.95) {
+            scan.clear = "nsfw " + Math.max(scores.porn, scores.hentai).toFixed(2);
+          }
+          console.error("Visual safety check failed", error instanceof Error ? error.message : "unknown error");
+          scan.failed = true;
+        }
+        if (!scan.clear) await openaiModerate(frame, scan);
         if (scan.clear) break;
       }
     }
@@ -328,10 +408,16 @@ async function scanUpload(input: ModerationInput, textHit: string | null): Promi
     return {
       status: "blocked",
       message: BLOCK_VIOLATION,
-      reason: "The safety check found clear sexual or nude content.",
+      reason: scan.clear.includes("gore") || scan.clear.includes("violence") ? "The safety check found graphic violence that is not allowed." : "The safety check found clear sexual or nude content.",
       checkOne: scan.clear,
       checkTwo: scan.uncertain ?? "",
       queue: true,
+    };
+  }
+  if (scan.gameViolence) {
+    return {
+      ...allowed("Labeled as Game violence.", Boolean(scan.uncertain || scan.failed || copyOne || copyTwo), scan.uncertain ?? copyOne ?? "", copyTwo ?? ""),
+      gameViolence: true,
     };
   }
   if (copyOne || copyTwo) {
@@ -341,7 +427,8 @@ async function scanUpload(input: ModerationInput, textHit: string | null): Promi
     );
   }
   if (scan.uncertain) return allowed("The safety check was unsure. Published and flagged for admin review.", true, scan.uncertain);
-  if (scan.failed) return allowed("The safety check could not finish. Published and flagged for admin review.", true);
+  if (scan.failed)
+    return { ...allowed("The safety check could not finish. Published and flagged for admin review.", true), gameViolence: Boolean(input.postUpload && (input.selfTaggedGameViolence || graphicViolation(text) || violenceAgainstPeople(text))) };
   return allowed();
 }
 
@@ -352,14 +439,19 @@ export async function moderateUpload(input: ModerationInput, timeoutMs = 20000):
   try {
     textHit = textViolation(input.body + " " + input.filename);
     const timeout = new Promise<ModerationDecision>((resolve) => {
-      timer = setTimeout(() => resolve(allowed("The safety check timed out. Published and flagged for admin review.", true)), timeoutMs);
+      timer = setTimeout(() => {
+        const text = input.body + " " + input.filename;
+        const gameViolence = Boolean(input.postUpload && (input.selfTaggedGameViolence || graphicViolation(text) || violenceAgainstPeople(text)));
+        resolve({ ...allowed("The safety check timed out. Published and flagged for admin review.", true), gameViolence });
+      }, timeoutMs);
     });
     return await Promise.race([scanUpload(input, textHit), timeout]);
   } catch {
     if (textHit) {
       return { status: "blocked", message: BLOCK_VIOLATION, reason: "Text matched a blocked phrase.", checkOne: textHit, checkTwo: "text-rules", queue: false };
     }
-    return allowed("The safety check could not finish. Published and flagged for admin review.", true);
+    const text = input.body + " " + input.filename;
+    return { ...allowed("The safety check could not finish. Published and flagged for admin review.", true), gameViolence: Boolean(input.postUpload && (input.selfTaggedGameViolence || graphicViolation(text) || violenceAgainstPeople(text))) };
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -373,6 +465,7 @@ export async function safeModerateUpload(input: ModerationInput, timeoutMs?: num
     }
     return decision;
   } catch {
-    return allowed("The safety check could not finish. Published and flagged for admin review.", true);
+    const text = input.body + " " + input.filename;
+    return { ...allowed("The safety check could not finish. Published and flagged for admin review.", true), gameViolence: Boolean(input.postUpload && (input.selfTaggedGameViolence || graphicViolation(text) || violenceAgainstPeople(text))) };
   }
 }

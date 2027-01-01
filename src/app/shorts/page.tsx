@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { type Post } from "@/components/PostCard";
 import { Shell } from "@/components/Shell";
+import { GameViolenceGate, useGameViolencePrefs } from "@/components/GameViolence";
 import { formatCount } from "@/lib/categories";
 import { api } from "@/lib/client";
 
@@ -15,6 +16,10 @@ export default function ShortsPage() {
   const [muted, setMuted] = useState(true);
   const [activeIdx, setActiveIdx] = useState(0);
   const feedRef = useRef<HTMLDivElement | null>(null);
+  const gamePrefs = useGameViolencePrefs();
+  useEffect(() => {
+    if (gamePrefs.hide) setShorts((prev) => prev ? prev.filter((p) => !p.gameViolence) : prev);
+  }, [gamePrefs.hide]);
   const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
 
   useEffect(() => {
@@ -95,6 +100,7 @@ export default function ShortsPage() {
               if (!video) return null;
               return (
                 <div key={post.id} className="short-slide">
+                  <GameViolenceGate active={post.gameViolence} postId={post.id} short><div className="short-game-content">
                   <video
                     ref={(el) => { videoRefs.current[idx] = el; }}
                     src={`/api/media/${video.id}`}
@@ -108,6 +114,7 @@ export default function ShortsPage() {
                       else v.pause();
                     }}
                   />
+                  </div></GameViolenceGate>
                   <div className="short-overlay stack" style={{ gap: 6 }}>
                     <div className="row" style={{ gap: 8 }}>
                       <Avatar username={post.author.username} src={post.author.avatarId ? "/api/media/" + post.author.avatarId : null} size={40} />

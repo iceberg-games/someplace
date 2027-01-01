@@ -1,8 +1,9 @@
 import { textViolation } from "./moderation";
+import { aiViolenceViolation, graphicViolation } from "./kid-safety";
 
 // Prompt policy for the AI picture generator.
 // Blocks sexual / nude / explicit prompts and anything sexual involving minors.
-// Violence, gore, horror and game-style blood are allowed.
+// Kid-friendly: graphic content, horror, and violence against people are blocked. Cartoon action is allowed.
 
 const LEET: Record<string, string> = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i", "|": "i" };
 
@@ -52,7 +53,7 @@ export type PromptCheck = { blocked: boolean; reason?: string };
 export function checkImagePrompt(prompt: string): PromptCheck {
   const n = normalizePrompt(prompt);
   const existing = textViolation(prompt);
-  if (existing) return { blocked: true, reason: "sexual" };
+  if (existing) return { blocked: true, reason: graphicViolation(prompt) ? "violence" : "sexual" };
 
   const minor = MINOR_WORDS.some((w) => hasPhrase(n, w)) || / \d{1,2} ?(year|yr|yo)s? old (girl|boy|kid|child) /.test(n);
   const sexual = SEXUAL_WORDS.some((w) => hasPhrase(n, w));
@@ -61,8 +62,9 @@ export function checkImagePrompt(prompt: string): PromptCheck {
   if (minor && (sexual || suggestive)) return { blocked: true, reason: "minor" };
   if (/ (lolicon|shotacon|loli|shota) /.test(n)) return { blocked: true, reason: "minor" };
   if (sexual) return { blocked: true, reason: "sexual" };
+  if (aiViolenceViolation(prompt)) return { blocked: true, reason: "violence" };
   return { blocked: false };
 }
 
 export const PROMPT_BLOCK_MESSAGE =
-  "Sorry, the AI picture maker can't make sexual or nude pictures, or anything like that involving kids. Try a different idea! Gore, horror and spooky stuff are fine.";
+  "Someplace is for kids, so the AI picture maker can't make sexual, gory, bloody, or scary horror pictures, or pictures of people being hurt. Try a friendly idea, like a pixel knight fighting a slime!";

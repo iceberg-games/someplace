@@ -73,6 +73,7 @@ export type PublicPost = {
   reactions: PostReaction[];
   repostOf: string | null;
   repostAuthor: string | null;
+  gameViolence?: boolean;
   saved?: boolean;
 };
 
@@ -605,6 +606,12 @@ export async function listPosts(opts: {
 
   where.push(`p.status <> 'removed'`);
   where.push(`u.is_banned = false`);
+  if (opts.viewerId) {
+    params.push(opts.viewerId);
+    const n = "$" + params.length;
+    where.push("not exists (select 1 from game_violence_posts gv join user_personalization up on up.user_id = " + n
+      + " where (gv.post_id = p.id or gv.post_id = p.repost_of) and up.settings->>'hideGameViolence' = 'true')");
+  }
   if (opts.viewerId && !opts.postId) {
     params.push(opts.viewerId);
     where.push(`not exists (select 1 from hidden_posts h where h.user_id = $${params.length} and h.post_id = p.id)`);
@@ -659,6 +666,7 @@ export async function listPosts(opts: {
             coalesce(p.is_short, false) as is_short, coalesce(p.view_count, 0) as view_count, p.scheduled_for,
             p.status, p.block_message, p.is_sample, p.created_at, p.gif_url, p.gif_preview, p.gif_source,
             p.declared_original, p.declared_rights, p.repost_of,
+            exists(select 1 from game_violence_posts gv where gv.post_id = p.id or gv.post_id = p.repost_of) as game_violence,
             u.id as author_id, u.username, u.display_name, u.is_sample as author_sample, pr.avatar_media_id,
             coalesce(pr.custom_reactions, '[]'::jsonb) as custom_reactions,
             (select count(*)::text from subscriptions s where s.channel_id = u.id) as subscriber_count,
@@ -754,6 +762,7 @@ export async function listPosts(opts: {
       liked: Boolean(row.liked),
       disliked: Boolean(row.disliked),
       reactions: reactRows.map((r) => ({ emoji: r.emoji, count: Number(r.cnt), reacted: Boolean(r.reacted) })),
+      gameViolence: Boolean((row as typeof row & { game_violence?: boolean }).game_violence),
       repostOf: row.repost_of,
       repostAuthor: row.repost_author,
       saved: Boolean(row.saved),

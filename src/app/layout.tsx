@@ -3,6 +3,11 @@ import { Fraunces, IBM_Plex_Mono, Literata, Outfit, Press_Start_2P } from "next/
 import { APP_DESCRIPTION, APP_NAME } from "@/lib/brand";
 import { publicSiteUrl, shareMetadata } from "@/lib/share-metadata";
 import "./globals.css";
+import { MiniPlayer } from "@/components/MiniPlayer";
+import "./personalization.css";
+import { PersonalizationRuntime } from "@/components/PersonalizationRuntime";
+import { SensitiveMediaGuard } from "@/components/GameViolence";
+import { chosenAppIcon } from "@/lib/app-icon-server";
 import { ConnectionStatus } from "@/components/ConnectionStatus";
 import { BanStatus } from "@/components/BanStatus";
 import { PixelConfetti } from "@/components/PixelConfetti";
@@ -14,7 +19,10 @@ const plex = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "600"], variabl
 const pixel = Press_Start_2P({ subsets: ["latin"], weight: "400", variable: "--font-pixel" });
 
 export async function generateMetadata(): Promise<Metadata> {
+  const icon = await chosenAppIcon();
+  const v = encodeURIComponent(icon);
   return {
+  manifest: "/api/app-manifest?v=" + v,
   ...shareMetadata(APP_NAME, APP_DESCRIPTION, "/og.jpg"),
   metadataBase: new URL(publicSiteUrl()),
   title: APP_NAME,
@@ -22,10 +30,10 @@ export async function generateMetadata(): Promise<Metadata> {
   applicationName: APP_NAME,
   icons: {
     icon: [
-      { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
-      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/api/app-icon?size=32&v=" + v, sizes: "32x32", type: "image/png" },
+      { url: "/api/app-icon?size=192&v=" + v, sizes: "192x192", type: "image/png" },
     ],
-    apple: "/apple-touch-icon.png",
+    apple: "/api/app-icon?size=180&v=" + v,
   },
   appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "black-translucent" },
   };
@@ -45,6 +53,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ConnectionStatus />
         <BanStatus />
         <PixelConfetti />
+        <PersonalizationRuntime />
+        <SensitiveMediaGuard />
+        <MiniPlayer />
         {children}
       </body>
     </html>

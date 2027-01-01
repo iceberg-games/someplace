@@ -123,5 +123,7 @@ export async function POST(request: Request) {
     ],
   );
   if (!rows.length) return bad("Couldn't reset this profile.", 403);
+  await sql("delete from post_styles where post_id in (select id from posts where author_id=$1)",[target.id]);
+  await sql("update user_personalization set settings = jsonb_build_object('showGameViolence',coalesce(settings->'showGameViolence','false'::jsonb),'hideGameViolence',coalesce(settings->'hideGameViolence','false'::jsonb)),updated_at=now() where user_id=$1",[ target.id]);
   return json({ ok: true });
 }
