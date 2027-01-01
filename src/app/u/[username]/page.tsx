@@ -1,5 +1,6 @@
 "use client";
 
+import { useOwnerNewYearMakeover } from "@/lib/new-year-makeover";
 import { ProfileSong } from "@/components/ProfileSong";
 import { NewYearProfile } from "@/components/NewYearProfile";
 import { NewYearProfileBanner } from "@/components/NewYearProfileBanner";
@@ -101,6 +102,7 @@ export default function ProfilePage() {
   const [showDecorate, setShowDecorate] = useState(false);
   const [trackIdx, setTrackIdx] = useState(0);
   const [clockText, setClockText] = useState("");
+  const makeover = useOwnerNewYearMakeover(typeof username === "string" ? username : undefined);
 
   const load = () =>
     api(`/api/users/${username}`)
@@ -167,9 +169,9 @@ export default function ProfilePage() {
         className={`profile-surface stack${profile.isOwner && profile.username.toLowerCase() === "spof" && profile.theme.id === "owner-rainbow" ? " owner-rainbow" : ""}`}
         data-bg-pattern={custom.bgPattern}
         data-card-style={custom.cardStyle}
-        style={surfaceStyle}
+        style={{ ...themeCss(profile.channelAccent ? { ...profile.theme, accent: profile.channelAccent, button: profile.channelAccent } : profile.theme, profile.customization), ...surfaceStyle, ...(makeover ? { backgroundImage: "none" } : {}) } as React.CSSProperties} data-new-year-makeover={makeover ? String(makeover.year) : undefined}
       >
-        <ProfilePersonalization username={profile.username} />
+        <ProfilePersonalization username={profile.username} hideScene={Boolean(makeover)} />
         {allTracks.length > 0 ? <ProfileSong songId={profile.songId || allTracks[0].id} username={profile.username} /> : null}
 <NewYearProfileBanner username={profile.username}>
         {profile.bannerId ? (
@@ -186,7 +188,7 @@ export default function ProfilePage() {
         <div className="card stack">
           <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
             <div className="row profile-identity" style={{ alignItems: "center", flexWrap: "nowrap", flex: "1 1 220px", minWidth: 0 }}>
-              <Avatar large username={profile.username} src={profile.avatarId ? "/api/media/" + profile.avatarId : null} frame={custom.avatarFrame} tester={Boolean(profile.isTester)} />
+              <Avatar profileMakeover large username={profile.username} src={profile.avatarId ? "/api/media/" + profile.avatarId : null} frame={custom.avatarFrame} tester={Boolean(profile.isTester)} />
               <div style={{ minWidth: 0, flex: 1, overflowWrap: "anywhere" }}>
                 <h2 className={custom.nameEffect !== "none" ? `name-${custom.nameEffect}` : ""}>
                   {profile.displayName}

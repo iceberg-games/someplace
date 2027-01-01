@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { useNewYearSite } from "./NewYearSiteTheme";
 import { useEffect, useState } from "react";
 import {
   AESTHETICS, DEFAULT_PERSONALIZATION, FONT_PAIRS, POST_BACKGROUNDS, paletteVars,
@@ -20,6 +21,7 @@ function setVars(el:HTMLElement,vars:Record<string,string>){
 
 export function PersonalizationRuntime(){
   const path=usePathname();
+  const newYearSite=useNewYearSite();
   const [mine,setMine]=useState<MyPersonalization|null>(null);
   const [profile,setProfile]=useState<{username:string;settings:PublicPersonalization}|null>(null);
   const profileName=path.startsWith("/u/")?decodeURIComponentSafe(path.split("/")[2]||"").toLowerCase():"";
@@ -253,7 +255,7 @@ export function PersonalizationRuntime(){
     return()=>{live=false;clearInterval(timer);window.removeEventListener("pointerdown",unlock);window.removeEventListener("keydown",unlock);};
   },[mine?.signedIn,own.sound]);
 
-  return !profileName&&own.applySceneEverywhere?<BackgroundScene scene={own.scene} fixed/>:null;
+  return !newYearSite&&!profileName&&own.applySceneEverywhere?<BackgroundScene scene={own.scene} fixed/>:null;
 }
 
 function decodeURIComponentSafe(s:string){try{return decodeURIComponent(s);}catch{return s;}}

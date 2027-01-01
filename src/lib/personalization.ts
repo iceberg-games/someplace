@@ -16,7 +16,7 @@ export const APP_ICONS = [
 ] as const;
 
 export const LIMITED_APP_ICONS = NEW_YEAR_ITEMS.filter((i) => i.slot === "icon").map((i) => ({ id: i.id, name: i.name + " (" + i.label + ")" }));
-export const ALL_APP_ICONS: { id: string; name: string }[] = [...APP_ICONS, ...LIMITED_APP_ICONS];
+export const ALL_APP_ICONS: { id: string; name: string }[] = [...APP_ICONS, ...LIMITED_APP_ICONS, { id: "birthday-2027-site", name: "Founder's Birthday 2027" }];
 
 export const ICON_COOKIE = "someplace_app_icon";
 export function isAppIcon(value: unknown): value is string {
@@ -126,7 +126,7 @@ export function sanitizePersonalization(input: unknown): Personalization {
   for (const key of Object.keys(CHOICES) as (keyof typeof CHOICES)[]) {
     if ((CHOICES[key] as readonly Choice[]).some(([id]) => id === raw[key])) out[key] = raw[key];
   }
-  if (isAppIcon(raw.icon)) out.icon = raw.icon;
+  if (isAppIcon(raw.icon) && raw.icon !== "birthday-2027-site") out.icon = raw.icon;
   if (typeof raw.aesthetic === "string" && Object.prototype.hasOwnProperty.call(AESTHETICS, raw.aesthetic)) out.aesthetic = raw.aesthetic;
   out.applySceneEverywhere = raw.applySceneEverywhere === true;
   out.autoplayProfileSongs = raw.autoplayProfileSongs !== false;

@@ -133,3 +133,37 @@ html[data-live-fireworks] .ny-fireworks { display: none; }
  .ny-scene *, .ny-scene { animation: none !important; }
 }
 
+
+.profile-surface[data-new-year-makeover="2027"] {
+ isolation: isolate; padding: 10px; border-radius: 24px;
+ border: 3px solid #ffd66b;
+ background:
+ radial-gradient(1.5px 1.5px at 18px 22px, #ffffffb3 98%, transparent),
+ radial-gradient(circle at 0% 0%, rgba(255,91,170,.32), transparent 35%),
+ radial-gradient(circle at 100% 15%, rgba(83,215,255,.25), transparent 35%),
+ radial-gradient(circle at 0% 55%, rgba(112,235,160,.16), transparent 35%),
+ radial-gradient(circle at 100% 80%, rgba(169,112,255,.30), transparent 38%),
+ linear-gradient(160deg,#080d2b,#11143f 48%,#090b24) !important;
+ background-size: 91px 107px,auto,auto,auto,auto,auto;
+ box-shadow: 0 0 0 2px #8061c7,0 0 32px rgba(255,210,90,.28);
+ --bg:#090d2c; --surface:#171b40; --text:#fff8e8; --muted:#d8d2e8; --accent:#ffd66b; --button:#ffd66b; --button-text:#17112b; --border:#b99545;
+ color:#fff8e8; animation:none;
+}
+.profile-surface[data-new-year-makeover="2027"] .card {
+ border:2px solid transparent;
+ background:linear-gradient(135deg,rgba(12,17,48,.96),rgba(28,22,65,.94)) padding-box,linear-gradient(110deg,#ffd66b,#fff0b3,#ff78b7,#b58cff,#65ddff,#8aefa8,#ffd66b) border-box;
+ background-size:100% 100%,200% 100%;
+ animation:nyMakeoverBorder 12s linear infinite;
+ box-shadow:0 5px 18px rgba(0,0,0,.28); color:#fff8e8;
+}
+.profile-surface[data-new-year-makeover="2027"] .ny-profile-frame {
+ border:0; padding:8px; background:linear-gradient(120deg,#b88a27,#ffe58a,#ff78b7,#8b7cff,#5edcff,#ffe58a);
+ box-shadow:0 0 22px rgba(255,214,107,.3);
+}
+.profile-surface[data-new-year-makeover="2027"] .ny-profile-top { background:linear-gradient(90deg,#101536,#251847); padding:10px; margin-bottom:8px; border-radius:12px; }
+.profile-surface[data-new-year-makeover="2027"] .ny-profile-banner { border:2px solid #ffd66b; box-shadow:0 0 0 2px #c77dff,0 0 25px rgba(255,214,107,.35); }
+.profile-surface[data-new-year-makeover="2027"] .btn.primary { background:linear-gradient(135deg,#fff0a8,#ffca45) !important; color:#17112b !important; border-color:#ffe58a !important; animation:none; }
+.profile-surface[data-new-year-makeover="2027"] .muted { color:#d8d2e8; }
+@keyframes nyMakeoverBorder { from {background-position:0 0,0% 0;} to {background-position:0 0,200% 0;} }
+@media(max-width:600px){.profile-surface[data-new-year-makeover="2027"]{padding:6px;border-width:2px;border-radius:17px;}}
+@media(prefers-reduced-motion:reduce){.profile-surface[data-new-year-makeover="2027"] .card{animation:none!important;}}

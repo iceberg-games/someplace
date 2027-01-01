@@ -2,13 +2,32 @@ import { cookies } from "next/headers";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { sql } from "./db";
-import { findNewYearItem } from "./new-year";
+import { activeNewYearEvent, findNewYearItem } from "./new-year";
 import { ensureNewYearGrants } from "./new-year-server";
 import { currentUser } from "./auth";
 import { APP_DESCRIPTION, APP_NAME } from "./brand";
 import { ICON_COOKIE, iconAsset, isAppIcon } from "./personalization";
 
 export async function chosenAppIcon(): Promise<string> {
+  const event = activeNewYearEvent();
+  if (event?.kind === "birthday") return "birthday-" + event.year + "-site";
+  if (event) {
+    const selected = await readChosenAppIcon();
+    const chosen = event.items.find(i => i.slot === "icon" && i.id === selected);
+    if (chosen) {
+      try {
+        await ensureNewYearGrants();
+        const user = await currentUser();
+        if (user && (await sql("select 1 from new_year_inventory where user_id=$1 and item_id=$2", [user.id, chosen.id])).length) return chosen.id;
+      } catch {}
+    }
+    const fallback = event.items.find(i => i.slot === "icon");
+    if (fallback) return fallback.id;
+  }
+  return savedAppIcon();
+}
+
+async function savedAppIcon(): Promise<string> {
   const icon = await readChosenAppIcon();
   const limited = findNewYearItem(icon);
   if (!limited) return icon;

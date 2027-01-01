@@ -8,6 +8,7 @@ import { api, applyTheme } from "@/lib/client";
 import { CURATED_STYLES, themeCss, type ProfileCustomization, type Theme } from "@/lib/theme";
 import { InstallAppBanner } from "./InstallAppBanner";
 import { Logo } from "./Logo";
+import { useNewYearSite } from "./NewYearSiteTheme";
 
 type Me = {
   user: { id: string; username: string; displayName: string; isAdmin: boolean; isOwner?: boolean } | null;
@@ -18,6 +19,7 @@ type Me = {
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
+  const newYearSite = useNewYearSite();
   const [me, setMe] = useState<Me | null>(null);
   const [mode, setMode] = useState<"dark" | "light" | "auto">("dark");
 
@@ -50,6 +52,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, [path]);
 
   const cycleMode = () => {
+    if (newYearSite) return;
     const next = mode === "dark" ? "light" : mode === "light" ? "auto" : "dark";
     setMode(next);
     if (typeof window !== "undefined") localStorage.setItem("someplace_mode", next);
@@ -94,8 +97,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <Logo />
         </Link>
         <div className="row" style={{ gap: 6 }}>
-          <button className="btn sm" type="button" onClick={cycleMode} title="Switch Dark / Light / Auto mode">
-            {mode === "dark" ? "🌙" : mode === "light" ? "☀️" : "🌓"}
+          <button className="btn sm" type="button" onClick={cycleMode} disabled={Boolean(newYearSite)} aria-label={newYearSite ? "New Year site theme until Jan 8" : "Switch Dark / Light / Auto mode"} title={newYearSite ? "New Year site theme until Jan 8" : "Switch Dark / Light / Auto mode"}>
+            {newYearSite ? "🎆" : mode === "dark" ? "🌙" : mode === "light" ? "☀️" : "🌓"}
           </button>
           {me?.user ? (
             <>

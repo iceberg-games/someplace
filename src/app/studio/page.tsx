@@ -6,6 +6,7 @@ import { AvatarOverlayPicker } from "@/components/AvatarOverlayPicker";
 import { GifPicker, type GifChoice } from "@/components/GifPicker";
 
 import Link from "next/link";
+import { NewYearSiteNote } from "@/components/NewYearSiteTheme";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Shell } from "@/components/Shell";
@@ -377,9 +378,10 @@ function StudioInner() {
             </label>
 
             <label className="row">
-              <input type="checkbox" name="applyThemeToApp" value="true" defaultChecked={profile.applyThemeToApp} />
+              <input type="checkbox" name="applyThemeToApp" value="true" defaultChecked={profile.applyThemeToApp} onClick={(e) => { if (document.documentElement.dataset.newYearSite) e.preventDefault(); }} />
               Apply my theme across the whole app
             </label>
+<NewYearSiteNote />
           </div>
 
           <div className="card stack" hidden={tab !== "effects"}>

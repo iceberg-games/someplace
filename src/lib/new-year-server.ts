@@ -1,6 +1,6 @@
 
 import { sql } from "@/lib/db";
-import { NEW_YEAR_EVENTS, findNewYearItem, type NewYearSlot } from "./new-year";
+import { NEW_YEAR_EVENTS, findNewYearItem, seasonalKey, type NewYearSlot } from "./new-year";
 
 let granting: Promise<void> | null = null;
 let granted = false;
@@ -9,7 +9,20 @@ let granted = false;
 export async function ensureNewYearGrants(): Promise<void> {
   if (granted) return;
   granting ??= (async () => {
+    let pending = false;
     for (const event of Object.values(NEW_YEAR_EVENTS)) {
+      if (event.kind === "birthday") {
+        if (Date.now() < Date.parse(event.startsAt)) { pending = true; continue; }
+        for (const username of event.autoGrant) {
+          await sql(
+            "with target as (select id from users where lower(username)=$1 and is_owner=true), " +
+            "first_grant as (insert into new_year_auto_grants(user_id,year) select id,$2::int from target on conflict do nothing returning user_id) " +
+            "insert into new_year_inventory(user_id,item_id) select f.user_id,x.item from first_grant f cross join unnest($3::text[]) x(item) on conflict do nothing",
+            [username, seasonalKey(event), event.items.map(i => i.id)],
+          );
+        }
+        continue;
+      }
       for (const username of event.autoGrant) {
         const crown = event.items.find((i) => i.art === "crown") ?? event.items.find((i) => i.slot === "avatar");
         const frame = event.items.find((i) => i.slot === "frame");
@@ -37,7 +50,8 @@ export async function ensureNewYearGrants(): Promise<void> {
       );
     }
     }
-    granted = true;
+    granted = !pending;
+    if (pending) granting = null;
   })().catch((error) => {
     granting = null;
     throw error;

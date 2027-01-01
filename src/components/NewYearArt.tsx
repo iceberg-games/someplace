@@ -1,6 +1,7 @@
 
 "use client";
 import type { ReactNode } from "react";
+import { BirthdayArt } from "./BirthdayArt";
 import { NEW_YEAR_EVENTS, findNewYearItem, type NewYearItem } from "@/lib/new-year";
 
 function star(x: number, y: number, r: number): string {
@@ -16,6 +17,7 @@ function star(x: number, y: number, r: number): string {
 export function NewYearArt({ item: value, label = true }: { item: string | NewYearItem; label?: boolean }) {
   const item = typeof value === "string" ? findNewYearItem(value) : value;
   if (!item) return null;
+  if (item.art.startsWith("birthday-")) return <BirthdayArt item={item} />;
   const c = NEW_YEAR_EVENTS[String(item.year)]?.colors ?? ["#ffd166", "#ff6eb4", "#6ee7ff", "#a78bfa", "#7bed9f"];
   let content: ReactNode = null;
   if (item.art === "firework") {

@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import { NewYearSiteNote, displayNewYearIcon, siteNow, useNewYearSite } from "./NewYearSiteTheme";
+import { activeNewYearEvent } from "@/lib/new-year";
 import { NewYearIconSettings, NewYearIconLink } from "./NewYearIconSettings";
 import { useEffect, useRef, useState } from "react";
 import { Shell } from "./Shell";
@@ -11,6 +13,7 @@ import { APP_ICONS, ALL_APP_ICONS, iconAsset, CHOICES, POST_BACKGROUNDS, AESTHET
 type ChoiceKey = keyof typeof CHOICES;
 
 export function PersonalizationSettings() {
+  const newYearSite=useNewYearSite();
   const [data,setData]=useState<MyPersonalization|null>(null);
   const [s,setS]=useState<Personalization|null>(null);
   const [message,setMessage]=useState("");
@@ -78,13 +81,15 @@ export function PersonalizationSettings() {
       {s?<>
         <section className="card stack" id="app-icons">
           <h2>App icons</h2>
+          <NewYearSiteNote/>
           <div className="app-icon-preview">
-            <img src={iconAsset(s.icon,192)} alt={"Preview of "+(ALL_APP_ICONS.find(i=>i.id===s.icon)?.name??"Classic rainbow")+" app icon"}/>
-            <div><strong>Someplace</strong><p className="muted" style={{margin:0}}>{ALL_APP_ICONS.find(i=>i.id===s.icon)?.name}</p></div>
-            <div className="browser-icon-preview"><img src={iconAsset(s.icon,32)} alt=""/><span>Browser tab</span></div>
+            <img src={iconAsset((newYearSite ? displayNewYearIcon(s.icon) : s.icon),192)} alt={"Preview of "+(ALL_APP_ICONS.find(i=>i.id===(newYearSite ? displayNewYearIcon(s.icon) : s.icon))?.name??"Classic rainbow")+" app icon"}/>
+            <div><strong>Someplace</strong><p className="muted" style={{margin:0}}>{ALL_APP_ICONS.find(i=>i.id===(newYearSite ? displayNewYearIcon(s.icon) : s.icon))?.name}</p></div>
+            <div className="browser-icon-preview"><img src={iconAsset((newYearSite ? displayNewYearIcon(s.icon) : s.icon),32)} alt=""/><span>Browser tab</span></div>
           </div>
           <div className="app-icon-grid">
-            {APP_ICONS.map(i=><button key={i.id} type="button" className={"app-icon-option"+(s.icon===i.id?" selected":"")} aria-pressed={s.icon===i.id} disabled={disabled} onClick={()=>save({icon:i.id})}>
+            {newYearSite?<div className="app-icon-option selected ny-default-icon"><img src={iconAsset(displayNewYearIcon("classic"),192)} alt="" width={72} height={72}/><span>{activeNewYearEvent(siteNow())?.kind === "birthday" ? "Birthday" : "New Year"} {newYearSite} default</span></div>:null}
+            {APP_ICONS.map(i=><button key={i.id} type="button" className={"app-icon-option"+(!newYearSite&&s.icon===i.id?" selected":"")} aria-pressed={!newYearSite&&s.icon===i.id} disabled={disabled||Boolean(newYearSite)} onClick={()=>save({icon:i.id})}>
               <img src={iconAsset(i.id,192)} alt="" width={72} height={72}/>
               <span>{i.name}</span>
             </button>)}
@@ -98,6 +103,7 @@ export function PersonalizationSettings() {
           {data?.locked?<p className="notice">Your profile customization is locked. You can still change your app icon, sounds, and viewing preferences.</p>:null}
           <section className="card stack" id="customize">
             <h2>Aesthetic presets</h2>
+            {newYearSite?<p className="muted" style={{margin:0}}>You can still change your profile style. The rest of Someplace keeps its New Year site theme until Jan 8.</p>:null}
             <div className="aesthetic-grid">
               <button type="button" className="aesthetic-option" aria-pressed={s.aesthetic==="none"} onClick={()=>save({aesthetic:"none"})}><span>✨</span><strong>My existing theme</strong></button>
               {Object.entries(AESTHETICS).map(([id,p])=><button key={id} type="button" className="aesthetic-option" aria-pressed={s.aesthetic===id}
@@ -132,7 +138,7 @@ export function PersonalizationSettings() {
                 </select>
               </label>
             </div>
-            <label className="personal-check"><input type="checkbox" checked={s.applySceneEverywhere} onChange={e=>save({applySceneEverywhere:e.target.checked})}/>Use my animated background across Someplace</label>
+            <label className="personal-check"><input type="checkbox" disabled={Boolean(newYearSite)} checked={s.applySceneEverywhere} onChange={e=>save({applySceneEverywhere:e.target.checked})}/>Use my animated background across Someplace</label>
             <p className="muted" style={{margin:0}}>You can also give each of your posts its own background using the background menu on that post.</p>
             {data?.username?<Link className="btn" href={"/u/"+data.username}>View my profile</Link>:null}
           </section>

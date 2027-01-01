@@ -6,7 +6,7 @@ import { Shell } from "@/components/Shell";
 import { Avatar } from "@/components/Avatar";
 import { NewYearArt } from "@/components/NewYearArt";
 import { NewYearScene } from "@/components/NewYearScene";
-import { NEW_YEAR_EVENTS, isNewYearActive, formatNewYearEnd } from "@/lib/new-year";
+import { seasonalKey, NEW_YEAR_EVENTS, isNewYearActive, formatNewYearEnd } from "@/lib/new-year";
 import { newYearRequest, type NewYearState } from "@/lib/new-year-client";
 
 export default function NewYearPage() {
@@ -44,7 +44,7 @@ export default function NewYearPage() {
     } finally { setBusy(false); }
   }
 
-  const events = Object.values(NEW_YEAR_EVENTS).sort((a, b) => b.year - a.year);
+  const events = Object.values(NEW_YEAR_EVENTS).sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
   return (
     <Shell>
       <div className="wrap ny-page">
@@ -57,13 +57,13 @@ export default function NewYearPage() {
           if (!active && !items.length) return null;
           const remaining = event.items.filter((i) => !state.owned.includes(i.id));
           return (
-            <section key={event.year} className="ny-event" data-year={event.year}>
+            <section key={seasonalKey(event)} className="ny-event" data-year={seasonalKey(event)}>
               <div className="ny-hero">
-                <span className="ny-kicker">{event.year - 1} → {event.year} · Limited-time collection</span>
-                <h1>{active ? "🎆 " + event.title : "⭐ New Year " + event.year + " collection"}</h1>
+                <span className="ny-kicker">{event.kind === "birthday" ? "Founder's Birthday " + event.year : (event.year - 1) + " → " + event.year} · Limited-time collection</span>
+                <h1>{active ? (event.kind === "birthday" ? "🎂 " : "🎆 ") + event.title : event.kind === "birthday" ? "🎂 Founder's Birthday " + event.year + " collection" : "⭐ New Year " + event.year + " collection"}</h1>
                 <p>{active
                   ? "Claim these free cosmetics before " + formatNewYearEnd(event) + ". Everything you claim is yours forever!"
-                  : "These New Year cosmetics are yours forever. You can still wear or remove them anytime."}</p>
+                  : (event.kind === "birthday" ? "These birthday cosmetics are yours forever. You can still wear or remove them anytime." : "These New Year cosmetics are yours forever. You can still wear or remove them anytime.")}</p>
                 <div className="ny-hero-actions">
                   {active && !state.signedIn ? <>
                     <Link className="ny-button" href="/signup">Create an account</Link>
@@ -71,7 +71,7 @@ export default function NewYearPage() {
                   </> : null}
                   {active && state.signedIn && remaining.length > 0 ? (
                     <button className="ny-button" type="button" disabled={busy}
-                      onClick={() => act({ action: "claim-all", year: event.year }, "Your whole New Year " + event.year + " set is yours forever!")}>
+                      onClick={() => act({ action: "claim-all", year: seasonalKey(event) }, "Your whole " + (event.kind === "birthday" ? "birthday " : "New Year ") + event.year + " set is yours forever!")}>
                       Claim all {remaining.length === event.items.length ? event.items.length : "remaining"} items
                     </button>
                   ) : null}

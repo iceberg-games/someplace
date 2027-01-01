@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { NEW_YEAR_EVENTS, activeNewYearEvent, isNewYearActive, formatNewYearEnd } from "@/lib/new-year";
+import { seasonalKey, NEW_YEAR_EVENTS, activeNewYearEvent, isNewYearActive, formatNewYearEnd } from "@/lib/new-year";
 import { newYearRequest, type NewYearState } from "@/lib/new-year-client";
 
 export function NewYearBanner() {
@@ -46,7 +46,7 @@ export function NewYearBanner() {
 
   const event = now === null ? undefined : activeNewYearEvent(now);
   if (!event || !state) return null;
-  const hide = dismissed.includes(String(event.year));
+  const hide = dismissed.includes(String(seasonalKey(event)));
   const allClaimed = event.items.every((i) => state.owned.includes(i.id));
   const home = pathname === "/" || pathname === "/home";
 
@@ -55,7 +55,7 @@ export function NewYearBanner() {
     if (!state.signedIn || allClaimed) { router.push("/new-year"); return; }
     setBusy(true); setError("");
     try {
-      setState(await newYearRequest({ action: "claim-all", year: event.year }));
+      setState(await newYearRequest({ action: "claim-all", year: seasonalKey(event) }));
       router.push("/new-year");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't claim the items.");
@@ -64,11 +64,11 @@ export function NewYearBanner() {
 
   return <>
     {!hide ? (
-      <aside className="ny-banner" aria-label={event.title}>
+      <aside className={event.kind === "birthday" ? "ny-banner birthday-announcement" : "ny-banner"} aria-label={event.title}>
         <div className="ny-banner-inner">
           <div className="ny-banner-text">
-            <strong>🎆 {event.title}</strong>
-            <span>{allClaimed ? "Your New Year cosmetics are yours forever!" : "Free limited-time cosmetics. Claim before " + formatNewYearEnd(event) + "."}</span>
+            <strong>{event.kind === "birthday" ? "🎂 🎈 " : "🎆 "}{event.title}</strong>
+            <span>{event.kind === "birthday" ? "Celebrate the founder’s birthday! " + (allClaimed ? "Your birthday cosmetics are yours forever!" : "Claim exclusive birthday cosmetics today, before " + formatNewYearEnd(event) + ".") : allClaimed ? "Your New Year cosmetics are yours forever!" : "Free limited-time cosmetics. Claim before " + formatNewYearEnd(event) + "."}</span>
             {error ? <span role="alert">{error}</span> : null}
           </div>
           <div className="ny-banner-actions">
@@ -78,14 +78,19 @@ export function NewYearBanner() {
                 ? <button type="button" className="ny-button ny-banner-claim" disabled={busy} onClick={claim}>{busy ? "Claiming..." : "Claim free set"}</button>
                 : <Link className="ny-button ny-banner-claim" href="/new-year">Claim</Link>}
             <button type="button" className="ny-dismiss" aria-label={"Dismiss " + event.title} onClick={() => {
-              try { localStorage.setItem("someplace-new-year-dismissed-" + event.year, "1"); } catch {}
-              setDismissed((d) => [...d, String(event.year)]);
+              try { localStorage.setItem("someplace-new-year-dismissed-" + seasonalKey(event), "1"); } catch {}
+              setDismissed((d) => [...d, String(seasonalKey(event))]);
             }}>×</button>
           </div>
         </div>
       </aside>
     ) : null}
-    {home ? (
+    {event.kind === "birthday" ? (
+      <div className="birthday-site-decor" aria-hidden="true" data-testid="birthday-decorations">
+        {["🎈","🎉","🎈","🎂","🎈","🎉","🎈","🎂"].map((emoji,i)=><span key={i} className="birthday-float" style={{left:(i<4 ? i*3 : 88+(i-4)*3)+"%",top:(12+((i*17)%65))+"%",animationDelay:(-i*.7)+"s"}}>{emoji}</span>)}
+        {Array.from({length:24},(_,i)=><i key={i} style={{left:((i*37)%100)+"%",background:event.colors[i%event.colors.length],animationDelay:(-((i*7)%12))+"s",animationDuration:(9+i%5)+"s"}}/>)}
+      </div>
+    ) : (
       <div className="ny-fireworks" aria-hidden="true" data-testid="new-year-fireworks">
         {[[12, 25], [82, 22], [50, 38], [28, 65], [88, 68]].map(([x, y], k) => (
           <div className="ny-burst" key={k} style={{ left: x + "%", top: y + "%", animationDelay: (-k * .65) + "s" }}>
@@ -95,6 +100,6 @@ export function NewYearBanner() {
           </div>
         ))}
       </div>
-    ) : null}
+    )}
   </>;
 }

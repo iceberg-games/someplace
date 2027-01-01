@@ -12,8 +12,11 @@ import { ConnectionStatus } from "@/components/ConnectionStatus";
 import { BanStatus } from "@/components/BanStatus";
 import { PixelConfetti } from "@/components/PixelConfetti";
 import { NewYearBanner } from "@/components/NewYearBanner";
+import { NewYearSiteTheme } from "@/components/NewYearSiteTheme";
+import { activeNewYearEvent } from "@/lib/new-year";
 import { NewYearLiveFireworks } from "@/components/NewYearLiveFireworks";
 import "./new-year.css";
+import "./new-year-site.css";
 
 const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
 const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces" });
@@ -51,9 +54,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" data-new-year-site={activeNewYearEvent() ? String(activeNewYearEvent()!.year) : undefined} data-birthday-site={activeNewYearEvent()?.kind === "birthday" ? "true" : undefined} suppressHydrationWarning>
       <body className={`${outfit.variable} ${fraunces.variable} ${literata.variable} ${plex.variable} ${pixel.variable}`}>
         <ConnectionStatus />
+        <NewYearSiteTheme />
         <NewYearBanner />
         <NewYearLiveFireworks />
         <BanStatus />

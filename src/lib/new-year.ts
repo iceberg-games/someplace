@@ -2,9 +2,10 @@
 // Add another entry with createNewYearEvent(2028) to run the next yearly event.
 // Previously claimed items remain available because old event entries are kept.
 export type NewYearSlot = "avatar" | "frame" | "badge" | "banner" | "icon";
-export type NewYearArt = "firework" | "confetti" | "hat" | "crown" | "clock" | "sparkler" | "frame" | "badge" | "banner-fireworks" | "banner-city" | "icon-fireworks" | "icon-gold";
+export type NewYearArt = "firework" | "confetti" | "hat" | "crown" | "clock" | "sparkler" | "frame" | "badge" | "banner-fireworks" | "banner-city" | "icon-fireworks" | "icon-gold" | "birthday-balloons" | "birthday-frame" | "birthday-banner" | "birthday-badge";
 export type NewYearItem = {
   id: string;
+  eventKey?: number;
   year: number;
   slot: NewYearSlot;
   art: NewYearArt;
@@ -12,6 +13,8 @@ export type NewYearItem = {
   label: string;
 };
 export type NewYearEvent = {
+  key?: number;
+  kind?: "birthday";
   fireworksEndsAt?: string;
   year: number;
   startsAt: string;
@@ -55,9 +58,37 @@ export function createNewYearEvent(year: number, options: Partial<Pick<NewYearEv
   };
 }
 
+export function createBirthdayEvent(year: number): NewYearEvent {
+  const key = year * 10 + 1;
+  const defs: [NewYearArt, NewYearSlot, string][] = [
+    ["birthday-balloons", "avatar", "Founder's Birthday " + year + " Party Balloons"],
+    ["birthday-frame", "frame", "Founder's Birthday " + year + " Cake Frame"],
+    ["birthday-banner", "banner", "Founder's Birthday " + year + " Banner"],
+    ["birthday-badge", "badge", "Founder's Birthday " + year + " Badge"],
+  ];
+  return {
+    key, kind: "birthday", year,
+    startsAt: year + "-01-09T00:00:00-04:00",
+    endsAt: year + "-01-10T00:00:00-04:00",
+    title: "Happy Birthday Colin",
+    autoGrant: ["spof"],
+    colors: ["#ff8bc4", "#ffe066", "#7dd3fc", "#b69cff", "#86efac"],
+    items: defs.map(([art, slot, name]) => ({
+      id: "birthday-" + year + "-" + art.replace("birthday-", ""),
+      year, eventKey: key, slot, art, name, label: "Founder's Birthday " + year,
+    })),
+  };
+}
+
+function birthday2027(): NewYearEvent { return createBirthdayEvent(2027); }
 export const NEW_YEAR_EVENTS: Record<string, NewYearEvent> = {
   "2027": { ...createNewYearEvent(2027), fireworksEndsAt: "2027-01-01T08:15:00Z" },
+  [String(birthday2027().key)]: birthday2027(),
 };
+
+export function seasonalKey(event: { year: number; key?: number; eventKey?: number }): number {
+  return event.key ?? event.eventKey ?? event.year;
+}
 
 export const NEW_YEAR_ITEMS: NewYearItem[] = Object.values(NEW_YEAR_EVENTS).flatMap((event) => event.items);
 

@@ -1,4 +1,5 @@
 import { api } from "./client";
+import { displayNewYearIcon } from "@/components/NewYearSiteTheme";
 import { ICON_COOKIE, type Personalization } from "./personalization";
 
 export type MyPersonalization = {
@@ -23,7 +24,8 @@ export function broadcastPersonalization(data:MyPersonalization){
   window.dispatchEvent(new CustomEvent("someplace-personalization",{detail:data}));
 }
 
-export function applyIconLinks(icon:string){
+export function applyIconLinks(savedIcon:string){
+  const icon=displayNewYearIcon(savedIcon);
   const values:[string,string][]=[
     ["apple-touch-icon","/api/app-icon?size=180&v="+encodeURIComponent(icon)],
     ["manifest","/api/app-manifest?v="+encodeURIComponent(icon)],

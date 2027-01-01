@@ -1,0 +1,51 @@
+html[data-new-year-site] {
+ --bg:#090f2e!important;--bg-to:#211346!important;--bg-angle:155deg!important;--surface:#171b43!important;--text:#fff8e8!important;--muted:#d0cce4!important;--accent:#ffd66b!important;--button:#ffd66b!important;--button-text:#19132b!important;--border:#8d7040!important;color-scheme:dark;animation:none!important;
+}
+html[data-new-year-site] body {
+ background:radial-gradient(1.5px 1.5px at 20px 25px,#fff9,98%,transparent),radial-gradient(ellipse at 0% 0%,#531d61 0%,transparent 43%),radial-gradient(ellipse at 100% 15%,#123e70 0%,transparent 45%),radial-gradient(ellipse at 50% 100%,#3b205e 0%,transparent 50%),#090f2e!important;
+ background-size:113px 97px,auto,auto,auto,auto!important;background-attachment:fixed!important;color:#fff8e8!important;
+}
+html[data-new-year-site] .shell, html[data-new-year-site] .shell > main { color:#fff8e8; }
+html[data-new-year-site] .shell header.top { background:linear-gradient(110deg,#111840f5,#351c60f5 55%,#142e5cf5)!important;border-bottom:2px solid #ffd66b!important;color:#fff8e8!important;box-shadow:0 3px 18px #0004; }
+html[data-new-year-site] .shell .dock { background:linear-gradient(100deg,#111840,#351c60 50%,#142e5c)!important;border-top:2px solid #ffd66b!important; }
+html[data-new-year-site] .shell .dock a { color:#fff3c4!important; }
+html[data-new-year-site] .shell .rail > a { background:#171b43!important;border-color:#806b42!important;color:#fff8e8!important; }
+html[data-new-year-site] .shell :where(.top,.rail,.dock) .btn { --bg:#090f2e;--surface:#242451;--text:#fff8e8;--accent:#ffd66b;--button:#ffd66b;--button-text:#19132b;--border:#8d7040;background:var(--surface)!important;color:var(--text)!important;border-color:var(--border)!important; }
+html[data-new-year-site] .shell :where(.top,.rail,.dock) .btn.primary { background:#ffd66b!important;color:#19132b!important; }
+html[data-new-year-site] .shell main .btn.primary:not(.profile-surface *),
+html[data-new-year-site] .shell button.primary:not(.profile-surface *) { background:linear-gradient(135deg,#ffe99b,#ffc744)!important;color:#19132b!important;border-color:#ffe58a!important; }
+html[data-new-year-site] .shell main .card:not(.profile-surface *) { border-color:#75613d;background:linear-gradient(145deg,#1b204d,#171632);color:#fff8e8; }
+.ny-logo { display:inline-flex;align-items:center;gap:4px;position:relative;min-width:0; }
+.ny-logo-label { display:inline-flex;align-items:center;padding:3px 6px;border-radius:999px;background:linear-gradient(120deg,#ffdf80,#ffb74d);color:#21163f;font-size:11px;font-weight:900;white-space:nowrap;box-shadow:0 0 10px #ffd66b66; }
+.ny-logo-large { flex-wrap:wrap;justify-content:center; }
+.ny-logo-large .ny-logo-label { font-size:18px;padding:5px 12px; }
+@media(max-width:600px){
+ .ny-logo { flex-direction:column;align-items:flex-start;gap:0; }
+ .ny-logo .logo:not(.logo-lg) { height:30px;max-width:100px;object-fit:contain;object-position:left; }
+ .ny-logo-label { font-size:10px;line-height:1.1;padding:1px 6px; }
+ .ny-logo-large { flex-direction:column;align-items:center; }
+ .ny-logo-large .ny-logo-label { font-size:18px;padding:5px 12px; }
+}
+
+html[data-birthday-site] { --bg:#21133e!important;--bg-to:#43205f!important;--surface:#301e50!important;--accent:#ff9bd0!important;--button:#ff9bd0!important;--button-text:#21133e!important;--border:#9d6ab0!important; }
+html[data-birthday-site] body { background:radial-gradient(circle at 0% 0%,#71316e,transparent 45%),radial-gradient(circle at 100% 10%,#24527d,transparent 45%),radial-gradient(circle at 50% 100%,#493078,transparent 50%),#21133e!important;background-size:auto!important; }
+html[data-birthday-site] .shell header.top { background:linear-gradient(110deg,#45206bf5,#83366ff5 55%,#264d80f5)!important;border-bottom-color:#ff9bd0!important; }
+html[data-birthday-site] .shell .dock { background:linear-gradient(110deg,#45206b,#83366f 55%,#264d80)!important;border-top-color:#ff9bd0!important; }
+html[data-birthday-site] .shell .rail > a { background:#301e50!important;border-color:#9d6ab0!important; }
+html[data-birthday-site] .shell :where(.top,.rail,.dock) .btn { --surface:#40275f;--border:#9d6ab0; }
+html[data-birthday-site] .shell :where(.top,.rail,.dock) .btn.primary,
+html[data-birthday-site] .shell main .btn.primary:not(.profile-surface *),
+html[data-birthday-site] .shell button.primary:not(.profile-surface *) { background:linear-gradient(135deg,#ffc1e3,#ff91c8)!important;color:#21133e!important;border-color:#ffd0e9!important; }
+html[data-birthday-site] .shell main .card:not(.profile-surface *) { border-color:#9160a8;background:linear-gradient(145deg,#392356,#29234e); }
+html[data-birthday-site] .ny-logo-label { background:linear-gradient(120deg,#ffd0e9,#ff9bd0); }
+.ny-banner.birthday-announcement { background:linear-gradient(110deg,#45206b,#83366f 52%,#264d80);border-bottom-color:#ffb3dc; }
+.birthday-announcement .ny-banner-text strong { color:#fff8ec; }
+[data-profile-frame^="birthday-"] { border:4px solid #ff9bd0;background:repeating-linear-gradient(120deg,#56276f 0 18px,#713478 18px 36px);box-shadow:0 0 0 2px #ffe066,0 0 24px #ff9bd055; }
+[data-profile-frame^="birthday-"]::before { content:"🎂 🎈 🎉 🎈 🎂";display:block;text-align:center;font-size:23px;letter-spacing:8px;padding:2px 0 5px; }
+.birthday-site-decor { position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:4; }
+.birthday-float { position:absolute;font-size:42px;opacity:.8;animation:birthdayFloat 4s ease-in-out infinite alternate; }
+.birthday-site-decor i { position:absolute;top:-20px;width:7px;height:12px;border-radius:2px;opacity:.7;animation:birthdayFall 10s linear infinite; }
+@keyframes birthdayFloat { from {transform:translateY(12px) rotate(-5deg)} to {transform:translateY(-16px) rotate(5deg)} }
+@keyframes birthdayFall { from {transform:translateY(-20px) rotate(0)} to {transform:translateY(105vh) rotate(360deg)} }
+@media(max-width:600px){.birthday-float{font-size:27px;opacity:.6;}}
+@media(prefers-reduced-motion:reduce){.birthday-float,.birthday-site-decor i{animation:none}.birthday-site-decor i{display:none}}

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import { AvatarOverlayArt } from "./AvatarOverlay";
+import { useOwnerNewYearMakeover } from "@/lib/new-year-makeover";
 import { NewYearArt } from "./NewYearArt";
 import { sanitizeAvatarOverlay, type AvatarOverlay } from "@/lib/avatar-overlays";
 
@@ -57,7 +58,9 @@ export function Avatar({
   radius,
   preview = false,
   overlay,
+  profileMakeover = false,
 }: {
+  profileMakeover?: boolean;
   overlay?: AvatarOverlay;
   src?: string | null;
   size?: number;
@@ -99,7 +102,9 @@ export function Avatar({
     };
   }, [key]);
 
-  const data = loaded.key === key ? loaded.data : null;
+  const loadedData = loaded.key === key ? loaded.data : null;
+  const makeover = useOwnerNewYearMakeover(profileMakeover ? key : undefined);
+  const data = loadedData && makeover ? { ...loadedData, newYear: { ...loadedData.newYear, avatar: makeover.avatar } } : loadedData;
   const px = large ? 84 : size;
   const chosen = frame ?? data?.frame ?? (key === "spof" ? "owner" : "none");
   const safeFrame = chosen === "owner" && key !== "spof" ? "none" : chosen || "none";

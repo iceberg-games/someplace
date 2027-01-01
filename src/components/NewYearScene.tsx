@@ -1,6 +1,7 @@
 
 "use client";
 import { useId } from "react";
+import { BirthdayBanner } from "./BirthdayArt";
 import type { NewYearItem } from "@/lib/new-year";
 
 export function NewYearScene({ item, compact = false }: { item: NewYearItem; compact?: boolean }) {
@@ -12,6 +13,7 @@ export function NewYearScene({ item, compact = false }: { item: NewYearItem; com
       </div>
     );
   }
+  if (item.art === "birthday-banner") return <BirthdayBanner item={item} compact={compact} />;
   const city = item.art === "banner-city";
   const colors = city ? ["#ffe58a", "#ff8ac4", "#8be9fd", "#c4b5fd"] : ["#ffd166", "#ff6eb4", "#6ee7ff", "#7bed9f"];
   return (

@@ -3,7 +3,7 @@ import { useEffect,useState } from "react";
 import type { PublicPersonalization } from "@/lib/personalization";
 import { BackgroundScene } from "./PersonalEffects";
 
-export function ProfilePersonalization({username}:{username:string}){
+export function ProfilePersonalization({username,hideScene=false}:{username:string;hideScene?:boolean}){
  const [settings,setSettings]=useState<PublicPersonalization|null>(null);
  useEffect(()=>{
   let live=true;
@@ -15,7 +15,7 @@ export function ProfilePersonalization({username}:{username:string}){
  },[username]);
  if(!settings)return null;
  return <>
-   <BackgroundScene scene={settings.scene}/>
+   {hideScene?null:<BackgroundScene scene={settings.scene}/>}
    {settings.entrance==="dissolve"?<div className="pixel-dissolve" aria-hidden="true">{Array.from({length:64},(_,i)=><i key={i} style={{animationDelay:(((i*37)%64)/64*.65)+"s"}}/>)}</div>:null}
  </>;
 }

@@ -3,7 +3,7 @@ import type { NextResponse } from "next/server";
 import { currentUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { assertSameOrigin, bad, json } from "@/lib/http";
-import { NEW_YEAR_EVENTS, activeNewYearEvent, findNewYearItem, isNewYearActive } from "@/lib/new-year";
+import { NEW_YEAR_EVENTS, activeNewYearEvent, findNewYearItem, isNewYearActive, seasonalKey } from "@/lib/new-year";
 import { ensureNewYearGrants, equippedNewYear } from "@/lib/new-year-server";
 import { DEFAULT_PERSONALIZATION, ICON_COOKIE } from "@/lib/personalization";
 
@@ -42,7 +42,7 @@ async function handlePost(request: Request, cookie: { user?: Awaited<ReturnType<
     const item = findNewYearItem(body.itemId);
     const event = body.action === "claim-all"
       ? (typeof body.year === "number" && Object.hasOwn(NEW_YEAR_EVENTS, String(body.year)) ? NEW_YEAR_EVENTS[String(body.year)] : undefined)
-      : item ? NEW_YEAR_EVENTS[String(item.year)] : undefined;
+      : item ? NEW_YEAR_EVENTS[String(seasonalKey(item))] : undefined;
     if (!event) return bad("That New Year item doesn't exist.");
     if (!isNewYearActive(event)) return bad("This New Year event isn't open for claiming.", 403);
     const ids = body.action === "claim-all" ? event.items.map((i) => i.id) : [item!.id];
@@ -57,7 +57,7 @@ async function handlePost(request: Request, cookie: { user?: Awaited<ReturnType<
       await equip(user.id, item.slot, item.id);
     } else {
       // Automatically show the first claimed items without replacing anything already equipped.
-      const defaults = ["crown", "frame", "badge", "banner-fireworks"].map((art) => event.items.find((i) => i.art === art)).filter((i) => i !== undefined);
+      const defaults = event.kind === "birthday" ? [] : ["crown", "frame", "badge", "banner-fireworks"].map((art) => event.items.find((i) => i.art === art)).filter((i) => i !== undefined);
       for (const d of defaults) {
         await sql(
           "insert into new_year_equipped(user_id,slot,item_id) select user_id,$2::text,item_id from new_year_inventory where user_id=$1 and item_id=$3 on conflict(user_id,slot) do nothing",

@@ -1,5 +1,5 @@
 import { currentUser } from "@/lib/auth";
-import { findNewYearItem } from "@/lib/new-year";
+import { activeNewYearEvent, findNewYearItem } from "@/lib/new-year";
 import { ensureNewYearGrants } from "@/lib/new-year-server";
 import { sql } from "@/lib/db";
 import { assertSameOrigin, bad, json, rateLimit } from "@/lib/http";
@@ -77,6 +77,15 @@ export async function POST(request:Request){
   const before=sanitizePersonalization(rows[0]?.settings);
   const patch=body.settings&&typeof body.settings==="object"&&!Array.isArray(body.settings)?body.settings:{};
   const after=body.reset?{...DEFAULT_PERSONALIZATION,icon:before.icon}:sanitizePersonalization({...before,...patch});
+  const seasonal = activeNewYearEvent();
+  if (seasonal) {
+    if (typeof patch.icon === "string" && !seasonal.items.some(i => i.slot === "icon" && i.id === patch.icon)) {
+      return bad("Someplace is using New Year app icons until Jan 8. Your saved icon will return automatically.", 403);
+    }
+    if (patch.applySceneEverywhere !== undefined && after.applySceneEverywhere !== before.applySceneEverywhere) {
+      return bad("Someplace is using the New Year site theme until Jan 8.", 403);
+    }
+  }
   const limitedIcon = findNewYearItem(after.icon);
   if (limitedIcon && limitedIcon.slot === "icon") {
     await ensureNewYearGrants();
